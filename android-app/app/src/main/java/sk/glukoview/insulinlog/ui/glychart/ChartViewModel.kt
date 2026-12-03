@@ -12,19 +12,24 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import sk.glukoview.insulinlog.data.local.UserPreferences
 import sk.glukoview.insulinlog.data.nightscout.NightscoutClient
 import sk.glukoview.insulinlog.data.repository.CatalogRepository
 import sk.glukoview.insulinlog.data.repository.DoseRepository
 import sk.glukoview.insulinlog.data.repository.SyncRepository
 import sk.glukoview.insulinlog.domain.ChartMetrics
 import sk.glukoview.insulinlog.domain.DoseRecord
+import sk.glukoview.insulinlog.domain.GlucoseDropHints
 import sk.glukoview.insulinlog.domain.GlucoseUnit
 import sk.glukoview.insulinlog.domain.InsulinType
 import sk.glukoview.insulinlog.domain.IobCalculator
 import sk.glukoview.insulinlog.domain.NightscoutReading
 import sk.glukoview.insulinlog.domain.Profile
 import sk.glukoview.insulinlog.domain.Scene
+import sk.glukoview.insulinlog.domain.UnloggedDropHint
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 enum class ChartRange(val hours: Long, val label: String) {
@@ -56,6 +61,7 @@ data class ChartUiState(
     val selection: ChartSelection? = null,
     val error: String? = null,
     val nsConfigured: Boolean = false,
+    val unloggedDrop: UnloggedDropHint? = null,
 )
 
 class ChartViewModel(
@@ -63,7 +69,9 @@ class ChartViewModel(
     private val catalogRepository: CatalogRepository,
     private val syncRepository: SyncRepository,
     private val nightscout: NightscoutClient,
+    private val preferences: UserPreferences,
 ) : ViewModel() {
+    private val zone = ZoneId.systemDefault()
     private val _range = MutableStateFlow(ChartRange.H6)
     private val _glucose = MutableStateFlow<List<NightscoutReading>>(emptyList())
     private val _refreshing = MutableStateFlow(false)
@@ -90,8 +98,9 @@ class ChartViewModel(
     private val scenesSettings = combine(
         catalogRepository.observeScenes(),
         catalogRepository.observeSettings(),
-    ) { scenes, settings ->
-        scenes to settings
+        preferences.routineDismiss,
+    ) { scenes, settings, dismiss ->
+        Triple(scenes, settings, dismiss)
     }
 
     val state: StateFlow<ChartUiState> = combine(
@@ -101,7 +110,7 @@ class ChartViewModel(
         val (ns, meta) = nsMeta
         val (range, glucose, refreshing) = ns
         val (doses, insulins, profiles) = catalogScenes.first
-        val (scenes, settings) = catalogScenes.second
+        val (scenes, settings, dismiss) = catalogScenes.second
         val unit = settings?.glucoseUnit ?: GlucoseUnit.MMOL
         val insulinMap = insulins.associateBy { it.id }
         val inWindow = doses.filter {
@@ -109,6 +118,20 @@ class ChartViewModel(
                 !it.administeredAt.isBefore(meta.from) &&
                 !it.administeredAt.isAfter(meta.to)
         }.sortedBy { it.administeredAt }
+        val today = LocalDate.now(zone)
+        val softDismissed = if (dismiss.date == today) dismiss.keys else emptySet()
+        val unloggedDrop = if (dismiss.date == today && dismiss.dismissAll) {
+            null
+        } else {
+            GlucoseDropHints.findUnloggedRapidDrop(
+                glucose = glucose,
+                doses = doses,
+                insulins = insulinMap,
+                unit = unit,
+                now = Instant.now(),
+                dismissedKeys = softDismissed,
+            )
+        }
         ChartUiState(
             loading = false,
             refreshing = refreshing,
@@ -126,6 +149,7 @@ class ChartViewModel(
             selection = meta.selection,
             error = meta.error,
             nsConfigured = !settings?.nightscoutUrl.isNullOrBlank(),
+            unloggedDrop = unloggedDrop,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChartUiState())
 
@@ -147,6 +171,12 @@ class ChartViewModel(
 
     fun select(selection: ChartSelection?) {
         _selection.value = selection
+    }
+
+    fun dismissUnloggedDrop(key: String) {
+        viewModelScope.launch {
+            preferences.dismissRoutineKey(key, LocalDate.now(zone))
+        }
     }
 
     fun refresh(fullSync: Boolean = true) {
@@ -202,11 +232,12 @@ class ChartViewModel(
             catalogRepository: CatalogRepository,
             syncRepository: SyncRepository,
             nightscout: NightscoutClient,
+            preferences: UserPreferences,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
                 ChartViewModel(
-                    doseRepository, catalogRepository, syncRepository, nightscout,
+                    doseRepository, catalogRepository, syncRepository, nightscout, preferences,
                 ) as T
         }
     }

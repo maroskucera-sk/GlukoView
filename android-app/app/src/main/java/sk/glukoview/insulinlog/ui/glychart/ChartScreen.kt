@@ -63,6 +63,7 @@ import java.time.ZoneId
 fun ChartScreen(
     container: AppContainer,
     onOpenDose: (String) -> Unit,
+    onAddDose: () -> Unit = {},
 ) {
     val vm = viewModel<ChartViewModel>(
         factory = ChartViewModel.factory(
@@ -70,6 +71,7 @@ fun ChartScreen(
             container.catalogRepository,
             container.syncRepository,
             container.nightscout,
+            container.preferences,
         ),
     )
     val state by vm.state.collectAsStateWithLifecycle()
@@ -119,6 +121,7 @@ fun ChartScreen(
                     state = state,
                     vm = vm,
                     onOpenDose = onOpenDose,
+                    onAddDose = onAddDose,
                     onShare = { showShare = true },
                 )
             }
@@ -131,6 +134,7 @@ private fun ChartList(
     state: ChartUiState,
     vm: ChartViewModel,
     onOpenDose: (String) -> Unit,
+    onAddDose: () -> Unit,
     onShare: () -> Unit,
 ) {
     val doseItems = state.doses.sortedByDescending { it.administeredAt }
@@ -240,6 +244,45 @@ private fun ChartList(
             }
         }
         item { MetricsGrid(state) }
+        state.unloggedDrop?.let { drop ->
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.unlogged_drop_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        val unitLabel = if (drop.unit.name == "MMOL") "mmol/L" else "mg/dL"
+                        Text(
+                            text = stringResource(
+                                R.string.unlogged_drop_body,
+                                GlucoseUnits.format(drop.dropAmount, drop.unit),
+                                unitLabel,
+                                Formatters.localTime(drop.toAt),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = onAddDose,
+                                shape = RoundedCornerShape(12.dp),
+                            ) { Text(stringResource(R.string.unlogged_drop_log)) }
+                            androidx.compose.material3.TextButton(
+                                onClick = { vm.dismissUnloggedDrop(drop.key) },
+                            ) { Text(stringResource(R.string.unlogged_drop_dismiss)) }
+                        }
+                    }
+                }
+            }
+        }
         item {
             OutlinedButton(
                 onClick = onShare,

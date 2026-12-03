@@ -48,8 +48,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import sk.glukoview.insulinlog.R
 import sk.glukoview.insulinlog.di.AppContainer
 import sk.glukoview.insulinlog.domain.ChartMetrics
+import sk.glukoview.insulinlog.domain.GlucoseUnits
 import sk.glukoview.insulinlog.domain.RoutinePatterns
 import sk.glukoview.insulinlog.domain.RoutineSuggestion
+import sk.glukoview.insulinlog.domain.UnloggedDropHint
 import sk.glukoview.insulinlog.ui.components.DoseRow
 import sk.glukoview.insulinlog.ui.export.DoctorShareSheet
 import sk.glukoview.insulinlog.ui.util.Formatters
@@ -158,6 +160,15 @@ fun DashboardScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                             }
+                        }
+                    }
+                    state.unloggedDrop?.let { drop ->
+                        item {
+                            UnloggedDropCard(
+                                hint = drop,
+                                onLog = onAddDose,
+                                onDismiss = { vm.dismissUnloggedDrop(drop.key) },
+                            )
                         }
                     }
                     if (state.missingRoutines.isNotEmpty()) {
@@ -375,6 +386,48 @@ private fun TirColumn(title: String, metrics: ChartMetrics?) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+@Composable
+private fun UnloggedDropCard(
+    hint: UnloggedDropHint,
+    onLog: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val unitLabel = if (hint.unit.name == "MMOL") "mmol/L" else "mg/dL"
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.unlogged_drop_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(
+                    R.string.unlogged_drop_body,
+                    GlucoseUnits.format(hint.dropAmount, hint.unit),
+                    unitLabel,
+                    Formatters.localTime(hint.toAt),
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onLog, shape = RoundedCornerShape(12.dp)) {
+                    Text(stringResource(R.string.unlogged_drop_log))
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.unlogged_drop_dismiss))
+                }
+            }
         }
     }
 }

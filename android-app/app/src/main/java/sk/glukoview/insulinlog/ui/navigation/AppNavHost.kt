@@ -140,6 +140,7 @@ fun AppNavHost(container: AppContainer) {
                 ChartScreen(
                     container = container,
                     onOpenDose = { uuid -> navController.navigate(Routes.editDose(uuid)) },
+                    onAddDose = { navController.navigate(Routes.ADD_DOSE) },
                 )
             }
             composable(Routes.HISTORY) {

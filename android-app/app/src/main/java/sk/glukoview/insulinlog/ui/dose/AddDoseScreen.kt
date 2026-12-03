@@ -2,7 +2,6 @@ package sk.glukoview.insulinlog.ui.dose
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,7 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -232,13 +230,7 @@ fun AddDoseScreen(
                 OutlinedButton(onClick = { vm.nudgeUnits(-1.0) }) { Text("-1") }
             }
 
-            SectionLabel(stringResource(R.string.scene))
-            SceneDropdown(
-                scenes = state.scenes,
-                selectedId = state.selectedSceneId,
-                onSelect = vm::selectScene,
-            )
-
+            // Čas hneď po jednotkách — primárna úprava; dátum je sekundárny.
             SectionLabel(stringResource(R.string.time))
             DateTimeBlock(
                 administeredAt = state.administeredAt,
@@ -247,6 +239,13 @@ fun AddDoseScreen(
                     vm.setAdministeredAt(state.administeredAt.minus(15, ChronoUnit.MINUTES))
                 },
                 onPick = vm::setAdministeredAt,
+            )
+
+            SectionLabel(stringResource(R.string.scene))
+            SceneDropdown(
+                scenes = state.scenes,
+                selectedId = state.selectedSceneId,
+                onSelect = vm::selectScene,
             )
 
             SectionLabel(stringResource(R.string.glucose))
@@ -613,8 +612,10 @@ private fun DateTimeBlock(
     val today = java.time.LocalDate.now(zone)
     val doseDate = zdt.toLocalDate()
     val isToday = doseDate == today
+    val isYesterday = doseDate == today.minusDays(1)
 
-    fun openTimePicker() {
+    fun openTimePickerOnly() {
+        // Len TimePickerDialog — nikdy DatePicker ako prvý krok.
         TimePickerDialog(
             context,
             { _, hour, minute ->
@@ -626,7 +627,7 @@ private fun DateTimeBlock(
         ).show()
     }
 
-    fun openDatePicker() {
+    fun openDatePickerOnly() {
         DatePickerDialog(
             context,
             { _, y, m, d ->
@@ -640,7 +641,7 @@ private fun DateTimeBlock(
         ).show()
     }
 
-    fun setDate(date: java.time.LocalDate) {
+    fun setDateKeepingTime(date: java.time.LocalDate) {
         onPick(
             zdt.withYear(date.year)
                 .withMonth(date.monthValue)
@@ -650,92 +651,93 @@ private fun DateTimeBlock(
         )
     }
 
-    // Čas je primárna kontrola — dátum sa mení len pri spätnom zápise.
-    OutlinedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = ::openTimePicker),
+    // Primárne: čas (jediná veľká karta → otvára LEN time picker).
+    Surface(
+        onClick = ::openTimePickerOnly,
         shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(
                 Icons.Default.Schedule,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                contentDescription = stringResource(R.string.dose_time_hint),
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = Formatters.localTime(administeredAt),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
                 Text(
                     text = stringResource(R.string.dose_time_hint),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = false, onClick = onNow, label = { Text(stringResource(R.string.dose_time_now)) })
-        FilterChip(selected = false, onClick = onMinus15, label = { Text("−15 min") })
-    }
-
-    Text(
-        text = stringResource(R.string.dose_date),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 4.dp),
-    )
-    OutlinedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = ::openDatePicker),
-        shape = RoundedCornerShape(14.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                Icons.Default.Event,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = Formatters.localDateLabel(administeredAt),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = if (isToday) {
-                        stringResource(R.string.dose_date_today_hint)
-                    } else {
-                        stringResource(R.string.dose_date_other_hint)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                 )
             }
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(
+            selected = false,
+            onClick = onNow,
+            label = { Text(stringResource(R.string.dose_time_now)) },
+        )
+        FilterChip(
+            selected = false,
+            onClick = onMinus15,
+            label = { Text("−15 min") },
+        )
+    }
+
+    // Sekundárne: dátum — žiadna veľká karta, len čipy (Dnes default).
+    // „Iný deň…“ jediné miesto, ktoré otvára DatePicker.
+    Text(
+        text = stringResource(R.string.dose_date_secondary),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 2.dp),
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Default.Event,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FilterChip(
             selected = isToday,
-            onClick = { setDate(today) },
+            onClick = { setDateKeepingTime(today) },
             label = { Text(stringResource(R.string.dose_date_today)) },
         )
         FilterChip(
-            selected = doseDate == today.minusDays(1),
-            onClick = { setDate(today.minusDays(1)) },
+            selected = isYesterday,
+            onClick = { setDateKeepingTime(today.minusDays(1)) },
             label = { Text(stringResource(R.string.dose_date_yesterday)) },
+        )
+        FilterChip(
+            selected = !isToday && !isYesterday,
+            onClick = ::openDatePickerOnly,
+            label = {
+                Text(
+                    if (!isToday && !isYesterday) {
+                        Formatters.localDateLabel(administeredAt)
+                    } else {
+                        stringResource(R.string.dose_date_other)
+                    },
+                )
+            },
         )
     }
 }

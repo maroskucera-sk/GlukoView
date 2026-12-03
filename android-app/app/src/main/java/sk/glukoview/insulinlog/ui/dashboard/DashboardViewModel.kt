@@ -21,6 +21,7 @@ import sk.glukoview.insulinlog.data.repository.SyncRepository
 import sk.glukoview.insulinlog.domain.ChartMetrics
 import sk.glukoview.insulinlog.domain.DoseRecord
 import sk.glukoview.insulinlog.domain.FamilySettings
+import sk.glukoview.insulinlog.domain.GlucoseDropHints
 import sk.glukoview.insulinlog.domain.GlucoseUnit
 import sk.glukoview.insulinlog.domain.GlucoseUnits
 import sk.glukoview.insulinlog.domain.InsulinCategory
@@ -32,6 +33,7 @@ import sk.glukoview.insulinlog.domain.ReportAnalytics
 import sk.glukoview.insulinlog.domain.RoutinePatterns
 import sk.glukoview.insulinlog.domain.RoutineSuggestion
 import sk.glukoview.insulinlog.domain.Scene
+import sk.glukoview.insulinlog.domain.UnloggedDropHint
 import sk.glukoview.insulinlog.ui.util.Formatters
 import java.time.Instant
 import java.time.LocalDate
@@ -67,6 +69,8 @@ data class DashboardUiState(
     val basalReminder: Boolean = false,
     /** Soft „chýba obvyklá dávka“ podľa histórie (nie push notifikácia). */
     val missingRoutines: List<RoutineSuggestion> = emptyList(),
+    /** Soft tip pri veľkom poklese G bez bolusu v okolí. */
+    val unloggedDrop: UnloggedDropHint? = null,
     val profileName: String? = null,
 )
 
@@ -149,13 +153,14 @@ class DashboardViewModel(
 
         val dismiss = sessionNs.dismiss
         val dismissActiveToday = dismiss.date == today
+        val softDismissed = if (dismissActiveToday) dismiss.keys else emptySet()
         val missingRoutines = when {
             dismissActiveToday && dismiss.dismissAll -> emptyList()
             else -> RoutinePatterns.missingUsualDoses(
                 doses = catalog.doses,
                 zone = zone,
                 now = Instant.now(),
-                dismissedKeys = if (dismissActiveToday) dismiss.keys else emptySet(),
+                dismissedKeys = softDismissed,
             )
         }
 
@@ -172,6 +177,18 @@ class DashboardViewModel(
             ChartMetrics.compute(cgm7d, weekDoses, insulinMap, unit)
         }
         val routineBlurb = ReportAnalytics.routineBlurb(catalog.doses, insulinMap, zone)
+        val unloggedDrop = if (dismissActiveToday && dismiss.dismissAll) {
+            null
+        } else {
+            GlucoseDropHints.findUnloggedRapidDrop(
+                glucose = cgm7d,
+                doses = catalog.doses,
+                insulins = insulinMap,
+                unit = unit,
+                now = Instant.now(),
+                dismissedKeys = softDismissed,
+            )
+        }
 
         DashboardUiState(
             loading = false,
@@ -192,6 +209,7 @@ class DashboardViewModel(
             settings = catalog.settings,
             basalReminder = showBasalReminder,
             missingRoutines = missingRoutines,
+            unloggedDrop = unloggedDrop,
             profileName = catalog.profiles.firstOrNull { it.id == sessionNs.session.profileId }?.name,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardUiState())
@@ -237,6 +255,12 @@ class DashboardViewModel(
     fun dismissAllMissingRoutinesToday() {
         viewModelScope.launch {
             preferences.dismissAllRoutinesToday(LocalDate.now(zone))
+        }
+    }
+
+    fun dismissUnloggedDrop(key: String) {
+        viewModelScope.launch {
+            preferences.dismissRoutineKey(key, LocalDate.now(zone))
         }
     }
 
