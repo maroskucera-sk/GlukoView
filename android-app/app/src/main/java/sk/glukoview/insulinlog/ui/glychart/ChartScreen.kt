@@ -18,12 +18,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -31,6 +33,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,10 +51,12 @@ import sk.glukoview.insulinlog.R
 import sk.glukoview.insulinlog.di.AppContainer
 import sk.glukoview.insulinlog.domain.GlucoseUnits
 import sk.glukoview.insulinlog.ui.components.DoseRow
+import sk.glukoview.insulinlog.ui.export.DoctorShareSheet
 import sk.glukoview.insulinlog.ui.theme.BlueBasal
 import sk.glukoview.insulinlog.ui.theme.CoralBolus
 import sk.glukoview.insulinlog.ui.theme.TealPrimary
 import sk.glukoview.insulinlog.ui.util.Formatters
+import java.time.ZoneId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,6 +73,7 @@ fun ChartScreen(
         ),
     )
     val state by vm.state.collectAsStateWithLifecycle()
+    var showShare by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -77,10 +85,21 @@ fun ChartScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    DoctorShareSheet(
+        container = container,
+        visible = showShare,
+        onDismiss = { showShare = false },
+        presetFrom = state.from,
+        presetTo = state.to,
+    )
+
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(stringResource(R.string.nav_chart)) },
             actions = {
+                IconButton(onClick = { showShare = true }) {
+                    Icon(Icons.Default.Share, contentDescription = stringResource(R.string.share_with_doctor))
+                }
                 IconButton(onClick = { vm.refresh(fullSync = true) }) {
                     Icon(Icons.Default.Refresh, contentDescription = "Obnoviť")
                 }
@@ -96,7 +115,12 @@ fun ChartScreen(
                     CircularProgressIndicator()
                 }
             } else {
-                ChartList(state = state, vm = vm, onOpenDose = onOpenDose)
+                ChartList(
+                    state = state,
+                    vm = vm,
+                    onOpenDose = onOpenDose,
+                    onShare = { showShare = true },
+                )
             }
         }
     }
@@ -107,8 +131,15 @@ private fun ChartList(
     state: ChartUiState,
     vm: ChartViewModel,
     onOpenDose: (String) -> Unit,
+    onShare: () -> Unit,
 ) {
     val doseItems = state.doses.sortedByDescending { it.administeredAt }
+    val zone = ZoneId.systemDefault()
+    val dayKeys = remember(state.glucose, state.doses, state.from, state.to) {
+        val gDays = state.glucose.map { it.date.atZone(zone).toLocalDate() }
+        val dDays = state.doses.map { it.administeredAt.atZone(zone).toLocalDate() }
+        (gDays + dDays).toSortedSet()
+    }
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -120,7 +151,7 @@ private fun ChartList(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                for (range in ChartRange.values()) {
+                for (range in ChartRange.entries) {
                     FilterChip(
                         selected = state.range == range,
                         onClick = { vm.setRange(range) },
@@ -129,43 +160,99 @@ private fun ChartList(
                 }
             }
         }
-        item {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(
-                        text = "CGM + inzulín · ${Formatters.localDateTime(state.from)} – ${Formatters.localTime(state.to)}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Box(Modifier.height(8.dp))
-                    GlucoseInsulinChart(
-                        glucose = state.glucose,
-                        doses = state.doses,
-                        insulins = state.insulins,
-                        unit = state.unit,
-                        from = state.from,
-                        to = state.to,
-                        onSelect = { vm.select(it) },
-                    )
-                    Box(Modifier.height(8.dp))
-                    LegendRow()
-                    val sel = state.selection
-                    if (sel != null) {
-                        Box(Modifier.height(8.dp))
+        if (state.range.useDayPanels) {
+            items(dayKeys.toList(), key = { it.toString() }) { day ->
+                val dayStart = day.atStartOfDay(zone).toInstant()
+                val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant()
+                val gDay = state.glucose.filter {
+                    !it.date.isBefore(dayStart) && it.date.isBefore(dayEnd)
+                }
+                val dDay = state.doses.filter {
+                    !it.administeredAt.isBefore(dayStart) && it.administeredAt.isBefore(dayEnd)
+                }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
                         Text(
-                            text = "${Formatters.localDateTime(sel.at)} · ${sel.label}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
+                            text = Formatters.dayHeader(day),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
                         )
+                        Box(Modifier.height(6.dp))
+                        GlucoseInsulinChart(
+                            glucose = gDay,
+                            doses = dDay,
+                            insulins = state.insulins,
+                            unit = state.unit,
+                            from = dayStart,
+                            to = dayEnd,
+                            onSelect = { vm.select(it) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(140.dp),
+                        )
+                    }
+                }
+            }
+            item { LegendRow() }
+        } else {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "CGM + inzulín · ${Formatters.localDateTime(state.from)} – ${Formatters.localTime(state.to)}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Box(Modifier.height(8.dp))
+                        GlucoseInsulinChart(
+                            glucose = state.glucose,
+                            doses = state.doses,
+                            insulins = state.insulins,
+                            unit = state.unit,
+                            from = state.from,
+                            to = state.to,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp),
+                            onSelect = { vm.select(it) },
+                        )
+                        Box(Modifier.height(8.dp))
+                        LegendRow()
+                        val sel = state.selection
+                        if (sel != null) {
+                            Box(Modifier.height(8.dp))
+                            Text(
+                                text = "${Formatters.localDateTime(sel.at)} · ${sel.label}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
                     }
                 }
             }
         }
         item { MetricsGrid(state) }
+        item {
+            OutlinedButton(
+                onClick = onShare,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Icon(Icons.Default.Share, contentDescription = null)
+                Text(
+                    text = stringResource(R.string.share_chart_window),
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+        }
         val err = state.error
         if (!err.isNullOrBlank()) {
             item {

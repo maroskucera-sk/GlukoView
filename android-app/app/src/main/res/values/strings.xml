@@ -59,4 +59,13 @@
     <string name="routine_dismiss_one">Skryť</string>
     <string name="routine_not_today">Dnes nie</string>
     <string name="routine_log_now">Zapísať</string>
+
+    <string name="share_with_doctor">Zdieľať s lekárom</string>
+    <string name="share_chart_window">Zdieľať toto obdobie</string>
+    <string name="tir_summary">TIR (čas v cieli)</string>
+    <string name="settings_account">Účet a vzhľad</string>
+    <string name="settings_nightscout">Nightscout</string>
+    <string name="settings_catalogs">Katalógy</string>
+    <string name="settings_export">Export pre lekára</string>
+    <string name="settings_data">Dáta a účet</string>
 </resources>

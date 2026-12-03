@@ -54,7 +54,9 @@ fun GlucoseInsulinChart(
     unit: GlucoseUnit,
     from: Instant,
     to: Instant,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier
+        .fillMaxWidth()
+        .height(260.dp),
     onSelect: (ChartSelection?) -> Unit = {},
 ) {
     val density = LocalDensity.current
@@ -70,10 +72,7 @@ fun GlucoseInsulinChart(
     var selectedMs by remember { mutableStateOf<Long?>(null) }
 
     Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(260.dp)
-            .pointerInput(glucose, doses, from, to) {
+        modifier = modifier.pointerInput(glucose, doses, from, to) {
                 detectTapGestures { offset ->
                     val left = 48f
                     val right = size.width - 12f

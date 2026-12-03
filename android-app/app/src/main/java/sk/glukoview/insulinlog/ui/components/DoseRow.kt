@@ -1,7 +1,8 @@
 package sk.glukoview.insulinlog.ui.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import sk.glukoview.insulinlog.ui.theme.BlueBasal
 import sk.glukoview.insulinlog.ui.theme.CoralBolus
 import sk.glukoview.insulinlog.ui.util.Formatters
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DoseRow(
     dose: DoseRecord,
@@ -36,6 +38,7 @@ fun DoseRow(
     scene: Scene?,
     profile: Profile?,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val accent = when (insulin?.category) {
         InsulinCategory.BASAL -> BlueBasal
@@ -46,7 +49,10 @@ fun DoseRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,

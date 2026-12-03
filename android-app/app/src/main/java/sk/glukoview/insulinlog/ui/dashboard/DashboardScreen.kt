@@ -14,8 +14,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -30,6 +31,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -43,9 +47,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import sk.glukoview.insulinlog.R
 import sk.glukoview.insulinlog.di.AppContainer
+import sk.glukoview.insulinlog.domain.ChartMetrics
 import sk.glukoview.insulinlog.domain.RoutinePatterns
 import sk.glukoview.insulinlog.domain.RoutineSuggestion
 import sk.glukoview.insulinlog.ui.components.DoseRow
+import sk.glukoview.insulinlog.ui.export.DoctorShareSheet
 import sk.glukoview.insulinlog.ui.util.Formatters
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -66,6 +72,7 @@ fun DashboardScreen(
         ),
     )
     val state by vm.state.collectAsStateWithLifecycle()
+    var showShare by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -76,6 +83,12 @@ fun DashboardScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+
+    DoctorShareSheet(
+        container = container,
+        visible = showShare,
+        onDismiss = { showShare = false },
+    )
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -92,6 +105,9 @@ fun DashboardScreen(
                 }
             },
             actions = {
+                IconButton(onClick = { showShare = true }) {
+                    Icon(Icons.Default.Share, contentDescription = stringResource(R.string.share_with_doctor))
+                }
                 IconButton(onClick = vm::refresh) {
                     Icon(Icons.Default.Refresh, contentDescription = "Obnoviť")
                 }
@@ -116,7 +132,19 @@ fun DashboardScreen(
                         GlucoseIobCard(state)
                     }
                     item {
-                        TodaySummaryCard(state, onOpenChart)
+                        TodaySummaryCard(state, onOpenChart, onShare = { showShare = true })
+                    }
+                    if (state.todayTir != null || state.weekTir != null) {
+                        item { TirSummaryCard(state) }
+                    }
+                    state.routineBlurb?.let { blurb ->
+                        item {
+                            Text(
+                                text = blurb,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     if (state.basalReminder) {
                         item {
@@ -251,7 +279,11 @@ private fun GlucoseIobCard(state: DashboardUiState) {
 }
 
 @Composable
-private fun TodaySummaryCard(state: DashboardUiState, onOpenChart: () -> Unit) {
+private fun TodaySummaryCard(
+    state: DashboardUiState,
+    onOpenChart: () -> Unit,
+    onShare: () -> Unit,
+) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -291,6 +323,58 @@ private fun TodaySummaryCard(state: DashboardUiState, onOpenChart: () -> Unit) {
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }
+            OutlinedButton(
+                onClick = onShare,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Icon(Icons.Default.Share, contentDescription = null)
+                Text(
+                    text = stringResource(R.string.share_with_doctor),
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TirSummaryCard(state: DashboardUiState) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.tir_summary), style = MaterialTheme.typography.labelLarge)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                TirColumn("Dnes", state.todayTir)
+                TirColumn("7 dní", state.weekTir)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TirColumn(title: String, metrics: ChartMetrics?) {
+    Column {
+        Text(title, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            text = metrics?.timeInRangePct?.let { String.format("%.0f%%", it) } ?: "—",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val below = metrics?.belowPct
+        val above = metrics?.abovePct
+        if (below != null && above != null) {
+            Text(
+                text = "pod ${String.format("%.0f%%", below)} · nad ${String.format("%.0f%%", above)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

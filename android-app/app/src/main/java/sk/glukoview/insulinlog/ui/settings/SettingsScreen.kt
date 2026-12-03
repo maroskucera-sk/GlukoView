@@ -1,6 +1,6 @@
 package sk.glukoview.insulinlog.ui.settings
 
-import android.content.Intent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
@@ -29,28 +30,25 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import sk.glukoview.insulinlog.R
-import sk.glukoview.insulinlog.data.repository.DoctorExportFormat
 import sk.glukoview.insulinlog.di.AppContainer
 import sk.glukoview.insulinlog.domain.GlucoseUnit
 import sk.glukoview.insulinlog.domain.InsulinCatalog
 import sk.glukoview.insulinlog.domain.InsulinCategory
 import sk.glukoview.insulinlog.domain.InsulinPreset
 import sk.glukoview.insulinlog.domain.ThemeMode
+import sk.glukoview.insulinlog.ui.export.DoctorShareSheet
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,7 +66,6 @@ fun SettingsScreen(
         ),
     )
     val state by vm.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     var insulinPresetId by remember { mutableStateOf<String?>(InsulinCatalog.presets.firstOrNull()?.id) }
     var newInsulin by remember { mutableStateOf(InsulinCatalog.presets.firstOrNull()?.name.orEmpty()) }
     var newInsulinBasal by remember {
@@ -83,27 +80,19 @@ fun SettingsScreen(
     var newScene by remember { mutableStateOf("") }
     var newProfile by remember { mutableStateOf("") }
     var newSite by remember { mutableStateOf("") }
+    var showShare by remember { mutableStateOf(false) }
+    var openAccount by remember { mutableStateOf(true) }
+    var openNightscout by remember { mutableStateOf(false) }
+    var openCatalogs by remember { mutableStateOf(false) }
+    var openExport by remember { mutableStateOf(false) }
+    var openData by remember { mutableStateOf(false) }
     val selectedPreset = insulinPresetId?.let { id -> InsulinCatalog.presets.firstOrNull { it.id == id } }
 
-    LaunchedEffect(state.exportFile) {
-        val file = state.exportFile ?: return@LaunchedEffect
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            file,
-        )
-        val mime = when {
-            file.name.endsWith(".pdf", ignoreCase = true) -> "application/pdf"
-            else -> "text/csv"
-        }
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = mime
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(Intent.createChooser(intent, "Export pre lekára"))
-        vm.clearExport()
-    }
+    DoctorShareSheet(
+        container = container,
+        visible = showShare,
+        onDismiss = { showShare = false },
+    )
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(title = { Text(stringResource(R.string.nav_settings)) })
@@ -114,6 +103,12 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            SettingsGroup(
+                title = stringResource(R.string.settings_account),
+                expanded = openAccount,
+                onToggle = { openAccount = !openAccount },
+            )
+            if (openAccount) {
             Section("Rodina — kto zapisuje")
             Text(
                 text = "Vyber aktívny profil na tomto telefóne. Nového člena pridáš nižšie — uvidia ho všetky zariadenia po synci.",
@@ -180,7 +175,14 @@ fun SettingsScreen(
                     )
                 }
             }
+            } // account
 
+            SettingsGroup(
+                title = stringResource(R.string.settings_nightscout),
+                expanded = openNightscout,
+                onToggle = { openNightscout = !openNightscout },
+            )
+            if (openNightscout) {
             Section("Nightscout (zdieľané)")
             OutlinedTextField(
                 value = state.nightscoutUrl,
@@ -232,7 +234,14 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
             ) { Text("Uložiť nastavenia rodiny") }
+            } // nightscout
 
+            SettingsGroup(
+                title = stringResource(R.string.settings_catalogs),
+                expanded = openCatalogs,
+                onToggle = { openCatalogs = !openCatalogs },
+            )
+            if (openCatalogs) {
             Section("Inzulíny")
             Text(
                 text = "Dĺžka pôsobenia sa predvyplní z katalógu značiek (SmPC / klinické tabuľky). Môžete ju upraviť.",
@@ -461,36 +470,32 @@ fun SettingsScreen(
                     Text("Zrušiť aktuálne miesto (${state.currentInjectionSite})")
                 }
             }
+            } // catalogs
 
-            Section("Export pre diabetológa")
+            SettingsGroup(
+                title = stringResource(R.string.settings_export),
+                expanded = openExport,
+                onToggle = { openExport = !openExport },
+            )
+            if (openExport) {
             Text(
-                text = "Pri exporte sa z Nightscoutu on-demand stiahne históriá glykémií za obdobie " +
-                    "a zlúči sa s inzulínovými dávkami do jedného súboru. CGM sa v telefóne natrvalo neukladá.",
+                text = "Export je aj na Prehľade, Histórii a Grafe. CGM sa stiahne on-demand z Nightscoutu.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedButton(
-                onClick = { vm.exportForDoctor(14, DoctorExportFormat.CSV) },
-                enabled = !state.busy,
+                onClick = { showShare = true },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (state.busy) "Pripravujem…" else "CSV: gly + inzulín (14 dní)") }
-            OutlinedButton(
-                onClick = { vm.exportForDoctor(30, DoctorExportFormat.CSV) },
-                enabled = !state.busy,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("CSV: gly + inzulín (30 dní)") }
-            OutlinedButton(
-                onClick = { vm.exportForDoctor(14, DoctorExportFormat.PDF) },
-                enabled = !state.busy,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("PDF správa (14 dní)") }
-            OutlinedButton(
-                onClick = { vm.exportForDoctor(30, DoctorExportFormat.PDF) },
-                enabled = !state.busy,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("PDF správa (30 dní)") }
+                shape = RoundedCornerShape(12.dp),
+            ) { Text(stringResource(R.string.share_with_doctor)) }
+            } // export
 
-            Section("Dáta")
+            SettingsGroup(
+                title = stringResource(R.string.settings_data),
+                expanded = openData,
+                onToggle = { openData = !openData },
+            )
+            if (openData) {
             OutlinedButton(
                 onClick = vm::syncNow,
                 enabled = !state.busy,
@@ -509,8 +514,30 @@ fun SettingsScreen(
             TextButton(onClick = { vm.logout(onLoggedOut) }) {
                 Text("Odhlásiť zariadenie", color = MaterialTheme.colorScheme.error)
             }
+            } // data
             Box(Modifier.height(48.dp))
         }
+    }
+}
+
+@Composable
+private fun SettingsGroup(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(top = 8.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleLarge)
+        Icon(
+            imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            contentDescription = null,
+        )
     }
 }
 
@@ -518,8 +545,8 @@ fun SettingsScreen(
 private fun Section(title: String) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleLarge,
-        modifier = Modifier.padding(top = 8.dp),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(top = 4.dp),
     )
 }
 

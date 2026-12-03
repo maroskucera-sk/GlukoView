@@ -18,6 +18,7 @@ import sk.glukoview.insulinlog.data.nightscout.NightscoutClient
 import sk.glukoview.insulinlog.data.repository.CatalogRepository
 import sk.glukoview.insulinlog.data.repository.DoseRepository
 import sk.glukoview.insulinlog.data.repository.SyncRepository
+import sk.glukoview.insulinlog.domain.ChartMetrics
 import sk.glukoview.insulinlog.domain.DoseRecord
 import sk.glukoview.insulinlog.domain.FamilySettings
 import sk.glukoview.insulinlog.domain.GlucoseUnit
@@ -25,7 +26,9 @@ import sk.glukoview.insulinlog.domain.GlucoseUnits
 import sk.glukoview.insulinlog.domain.InsulinCategory
 import sk.glukoview.insulinlog.domain.InsulinType
 import sk.glukoview.insulinlog.domain.IobCalculator
+import sk.glukoview.insulinlog.domain.NightscoutReading
 import sk.glukoview.insulinlog.domain.Profile
+import sk.glukoview.insulinlog.domain.ReportAnalytics
 import sk.glukoview.insulinlog.domain.RoutinePatterns
 import sk.glukoview.insulinlog.domain.RoutineSuggestion
 import sk.glukoview.insulinlog.domain.Scene
@@ -54,6 +57,9 @@ data class DashboardUiState(
     val todayDoses: List<DoseRecord> = emptyList(),
     val todayBolus: Double = 0.0,
     val todayBasal: Double = 0.0,
+    val todayTir: ChartMetrics? = null,
+    val weekTir: ChartMetrics? = null,
+    val routineBlurb: String? = null,
     val profiles: Map<Long, Profile> = emptyMap(),
     val insulins: Map<Long, InsulinType> = emptyMap(),
     val scenes: Map<Long, Scene> = emptyMap(),
@@ -75,6 +81,7 @@ class DashboardViewModel(
     private val _glucose = MutableStateFlow<GlucoseUi?>(null)
     private val _refreshing = MutableStateFlow(false)
     private val _nsError = MutableStateFlow<String?>(null)
+    private val _cgm7d = MutableStateFlow<List<NightscoutReading>>(emptyList())
 
     private val dosesAndCatalog = combine(
         doseRepository.observeRecent(400),
@@ -96,14 +103,24 @@ class DashboardViewModel(
         SessionNs(session, glucose, refreshing, nsError, dismiss)
     }
 
-    val state: StateFlow<DashboardUiState> = combine(dosesAndCatalog, sessionAndNs) { catalog, sessionNs ->
+    val state: StateFlow<DashboardUiState> = combine(
+        dosesAndCatalog,
+        sessionAndNs,
+        _cgm7d,
+    ) { catalog, sessionNs, cgm7d ->
         val insulinMap = catalog.insulins.associateBy { it.id }
         val today = LocalDate.now(zone)
         val from = Formatters.startOfDay(today)
         val to = Formatters.endOfDay(today)
+        val weekFrom = Formatters.startOfDay(today.minusDays(6))
         val todayDoses = catalog.doses.filter {
             it.deletedAt == null && !it.administeredAt.isBefore(from) && it.administeredAt.isBefore(to)
         }.sortedByDescending { it.administeredAt }
+        val weekDoses = catalog.doses.filter {
+            it.deletedAt == null &&
+                !it.administeredAt.isBefore(weekFrom) &&
+                it.administeredAt.isBefore(to)
+        }
 
         val last = catalog.doses.firstOrNull { it.deletedAt == null }
         val iob = IobCalculator.activeBolusIob(catalog.doses, insulinMap)
@@ -142,6 +159,20 @@ class DashboardViewModel(
             )
         }
 
+        val unit = catalog.settings?.glucoseUnit ?: GlucoseUnit.MMOL
+        val todayCgm = cgm7d.filter { !it.date.isBefore(from) }
+        val todayTir = if (todayCgm.isEmpty()) {
+            null
+        } else {
+            ChartMetrics.compute(todayCgm, todayDoses, insulinMap, unit)
+        }
+        val weekTir = if (cgm7d.isEmpty()) {
+            null
+        } else {
+            ChartMetrics.compute(cgm7d, weekDoses, insulinMap, unit)
+        }
+        val routineBlurb = ReportAnalytics.routineBlurb(catalog.doses, insulinMap, zone)
+
         DashboardUiState(
             loading = false,
             refreshing = sessionNs.refreshing,
@@ -152,6 +183,9 @@ class DashboardViewModel(
             todayDoses = todayDoses,
             todayBolus = todayBolus,
             todayBasal = todayBasal,
+            todayTir = todayTir,
+            weekTir = weekTir,
+            routineBlurb = routineBlurb,
             profiles = catalog.profiles.associateBy { it.id },
             insulins = insulinMap,
             scenes = catalog.scenes.associateBy { it.id },
@@ -164,11 +198,15 @@ class DashboardViewModel(
 
     init {
         refresh()
-        // Kým je dashboard „živý“, Nightscout sa obnovuje každú minútu (bez plného syncu).
         viewModelScope.launch {
+            var ticks = 0
             while (isActive) {
                 delay(AUTO_NS_REFRESH_MS)
-                fetchNightscout()
+                fetchNightscoutLatest()
+                ticks++
+                if (ticks % TIR_EVERY_N_TICKS == 0) {
+                    fetchCgmWindow()
+                }
             }
         }
     }
@@ -177,14 +215,17 @@ class DashboardViewModel(
         viewModelScope.launch {
             _refreshing.value = true
             syncRepository.syncNow()
-            fetchNightscout()
+            fetchNightscoutLatest()
+            fetchCgmWindow()
             _refreshing.value = false
         }
     }
 
-    /** Len glykémiu (rýchle, napr. po návrate do appky). */
     fun refreshGlucose() {
-        viewModelScope.launch { fetchNightscout() }
+        viewModelScope.launch {
+            fetchNightscoutLatest()
+            fetchCgmWindow()
+        }
     }
 
     fun dismissMissingRoutine(key: String) {
@@ -199,7 +240,7 @@ class DashboardViewModel(
         }
     }
 
-    private suspend fun fetchNightscout() {
+    private suspend fun fetchNightscoutLatest() {
         val settings = catalogRepository.getSettings()
         val url = settings?.nightscoutUrl
         if (url.isNullOrBlank()) {
@@ -226,6 +267,21 @@ class DashboardViewModel(
             }
     }
 
+    private suspend fun fetchCgmWindow() {
+        val settings = catalogRepository.getSettings() ?: return
+        val url = settings.nightscoutUrl
+        if (url.isNullOrBlank()) {
+            _cgm7d.value = emptyList()
+            return
+        }
+        val today = LocalDate.now(zone)
+        val from = Formatters.startOfDay(today.minusDays(6))
+        val to = Instant.now()
+        nightscout.fetchRange(url, settings.nightscoutToken, from, to)
+            .onSuccess { _cgm7d.value = it }
+            .onFailure { /* TIR ostane prázdne; latest error už môže byť v _nsError */ }
+    }
+
     private data class DosesCatalog(
         val doses: List<DoseRecord>,
         val insulins: List<InsulinType>,
@@ -244,6 +300,7 @@ class DashboardViewModel(
 
     companion object {
         private const val AUTO_NS_REFRESH_MS = 60_000L
+        private const val TIR_EVERY_N_TICKS = 15
 
         fun factory(
             doseRepository: DoseRepository,

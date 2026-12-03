@@ -32,6 +32,11 @@ enum class ChartRange(val hours: Long, val label: String) {
     H6(6, "6 h"),
     H12(12, "12 h"),
     H24(24, "24 h"),
+    D3(72, "3 d"),
+    D7(168, "7 d"),
+    ;
+
+    val useDayPanels: Boolean get() = this == D3 || this == D7
 }
 
 data class ChartUiState(
