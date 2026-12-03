@@ -28,6 +28,13 @@
     <string name="units">Jednotky</string>
     <string name="scene">Scéna</string>
     <string name="time">Čas podania</string>
+    <string name="dose_time_hint">Ťukni pre zmenu času</string>
+    <string name="dose_time_now">Teraz</string>
+    <string name="dose_date">Dátum</string>
+    <string name="dose_date_today">Dnes</string>
+    <string name="dose_date_yesterday">Včera</string>
+    <string name="dose_date_today_hint">Bežne netreba meniť — len pri spätnom zápise</string>
+    <string name="dose_date_other_hint">Ťukni pre iný deň</string>
     <string name="carbs">Sacharidy / SJ</string>
     <string name="injection_site">Miesto vpichu</string>
     <string name="note">Poznámka</string>

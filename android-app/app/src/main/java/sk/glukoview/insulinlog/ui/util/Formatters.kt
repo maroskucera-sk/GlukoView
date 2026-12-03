@@ -45,6 +45,16 @@ object Formatters {
     fun localDateTime(instant: Instant): String =
         instant.atZone(zone).format(dateTimeFmt)
 
+    /** Krátky dátum pre formulár: Dnes / Včera / d. M. yyyy. */
+    fun localDateLabel(instant: Instant, today: LocalDate = LocalDate.now(zone)): String {
+        val date = instant.atZone(zone).toLocalDate()
+        return when (date) {
+            today -> "Dnes"
+            today.minusDays(1) -> "Včera"
+            else -> date.format(dayShortFmt)
+        }
+    }
+
     fun dayHeader(date: LocalDate, today: LocalDate = LocalDate.now(zone)): String =
         when (date) {
             today -> "Dnes · ${date.format(dayShortFmt)}"
