@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -42,6 +43,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import sk.glukoview.insulinlog.R
 import sk.glukoview.insulinlog.di.AppContainer
+import sk.glukoview.insulinlog.domain.RoutinePatterns
+import sk.glukoview.insulinlog.domain.RoutineSuggestion
 import sk.glukoview.insulinlog.ui.components.DoseRow
 import sk.glukoview.insulinlog.ui.util.Formatters
 
@@ -50,6 +53,7 @@ import sk.glukoview.insulinlog.ui.util.Formatters
 fun DashboardScreen(
     container: AppContainer,
     onOpenDose: (String) -> Unit,
+    onAddDose: () -> Unit = {},
     onOpenChart: () -> Unit = {},
 ) {
     val vm: DashboardViewModel = viewModel(
@@ -126,6 +130,17 @@ fun DashboardScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                             }
+                        }
+                    }
+                    if (state.missingRoutines.isNotEmpty()) {
+                        item {
+                            MissingRoutineCard(
+                                tips = state.missingRoutines,
+                                insulins = state.insulins,
+                                onLog = onAddDose,
+                                onDismissOne = vm::dismissMissingRoutine,
+                                onDismissAllToday = vm::dismissAllMissingRoutinesToday,
+                            )
                         }
                     }
                     state.lastDose?.let { last ->
@@ -275,6 +290,76 @@ private fun TodaySummaryCard(state: DashboardUiState, onOpenChart: () -> Unit) {
                     text = stringResource(R.string.open_chart),
                     modifier = Modifier.padding(start = 8.dp),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MissingRoutineCard(
+    tips: List<RoutineSuggestion>,
+    insulins: Map<Long, sk.glukoview.insulinlog.domain.InsulinType>,
+    onLog: () -> Unit,
+    onDismissOne: (String) -> Unit,
+    onDismissAllToday: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.routine_missing_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Text(
+                text = stringResource(R.string.routine_missing_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+            )
+            tips.forEach { tip ->
+                val insulinName = insulins[tip.insulinId]?.name ?: "inzulín"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.routine_missing_line,
+                            RoutinePatterns.formatClock(tip.typicalMinuteOfDay),
+                            Formatters.units(tip.typicalUnits),
+                            insulinName,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { onDismissOne(tip.key) }) {
+                        Text(stringResource(R.string.routine_dismiss_one))
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onLog,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(stringResource(R.string.routine_log_now))
+                }
+                TextButton(onClick = onDismissAllToday) {
+                    Text(stringResource(R.string.routine_not_today))
+                }
             }
         }
     }

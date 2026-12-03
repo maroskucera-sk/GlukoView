@@ -58,11 +58,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import sk.glukoview.insulinlog.R
 import sk.glukoview.insulinlog.di.AppContainer
+import sk.glukoview.insulinlog.domain.DayKind
 import sk.glukoview.insulinlog.domain.DoseRecord
 import sk.glukoview.insulinlog.domain.InjectionSite
 import sk.glukoview.insulinlog.domain.InsulinCategory
 import sk.glukoview.insulinlog.domain.InsulinType
 import sk.glukoview.insulinlog.domain.Profile
+import sk.glukoview.insulinlog.domain.RoutinePatterns
+import sk.glukoview.insulinlog.domain.RoutineSuggestion
 import sk.glukoview.insulinlog.domain.Scene
 import sk.glukoview.insulinlog.ui.util.Formatters
 import java.time.ZoneId
@@ -147,6 +150,30 @@ fun AddDoseScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (!state.isEdit && state.routineSuggestions.isNotEmpty()) {
+                SectionLabel(stringResource(R.string.routine_suggestions))
+                Text(
+                    text = stringResource(R.string.routine_suggestions_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    state.routineSuggestions.forEach { tip ->
+                        RoutineSuggestionChip(
+                            tip = tip,
+                            insulin = state.insulins.firstOrNull { it.id == tip.insulinId },
+                            scene = tip.sceneId?.let { id -> state.scenes.firstOrNull { it.id == id } },
+                            onClick = { vm.applyFromRoutine(tip) },
+                        )
+                    }
+                }
+            }
+
             if (!state.isEdit && state.recentForRepeat.isNotEmpty()) {
                 SectionLabel("Rýchle opakovanie")
                 Text(
@@ -368,6 +395,44 @@ private fun RecentDoseChip(
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RoutineSuggestionChip(
+    tip: RoutineSuggestion,
+    insulin: InsulinType?,
+    scene: Scene?,
+    onClick: () -> Unit,
+) {
+    val dayLabel = when (tip.dayKind) {
+        DayKind.WEEKDAY -> stringResource(R.string.routine_weekday)
+        DayKind.WEEKEND -> stringResource(R.string.routine_weekend)
+    }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.widthIn(min = 148.dp, max = 220.dp),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                text = "${Formatters.units(tip.typicalUnits)} · ${insulin?.name ?: "?"}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Text(
+                text = listOfNotNull(
+                    "~${RoutinePatterns.formatClock(tip.typicalMinuteOfDay)}",
+                    dayLabel,
+                    scene?.name,
+                    "${tip.sampleCount}×",
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
             )
         }
     }

@@ -132,6 +132,7 @@ fun AppNavHost(container: AppContainer) {
                 DashboardScreen(
                     container = container,
                     onOpenDose = { uuid -> navController.navigate(Routes.editDose(uuid)) },
+                    onAddDose = { navController.navigate(Routes.ADD_DOSE) },
                     onOpenChart = { navController.navigateTop(Routes.CHART) },
                 )
             }

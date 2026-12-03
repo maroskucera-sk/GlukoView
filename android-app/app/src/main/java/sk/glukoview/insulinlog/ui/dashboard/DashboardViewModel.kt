@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import sk.glukoview.insulinlog.data.local.RoutineDismissState
 import sk.glukoview.insulinlog.data.local.SessionPrefs
 import sk.glukoview.insulinlog.data.local.UserPreferences
 import sk.glukoview.insulinlog.data.nightscout.NightscoutClient
@@ -25,8 +26,11 @@ import sk.glukoview.insulinlog.domain.InsulinCategory
 import sk.glukoview.insulinlog.domain.InsulinType
 import sk.glukoview.insulinlog.domain.IobCalculator
 import sk.glukoview.insulinlog.domain.Profile
+import sk.glukoview.insulinlog.domain.RoutinePatterns
+import sk.glukoview.insulinlog.domain.RoutineSuggestion
 import sk.glukoview.insulinlog.domain.Scene
 import sk.glukoview.insulinlog.ui.util.Formatters
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -55,6 +59,8 @@ data class DashboardUiState(
     val scenes: Map<Long, Scene> = emptyMap(),
     val settings: FamilySettings? = null,
     val basalReminder: Boolean = false,
+    /** Soft „chýba obvyklá dávka“ podľa histórie (nie push notifikácia). */
+    val missingRoutines: List<RoutineSuggestion> = emptyList(),
     val profileName: String? = null,
 )
 
@@ -71,7 +77,7 @@ class DashboardViewModel(
     private val _nsError = MutableStateFlow<String?>(null)
 
     private val dosesAndCatalog = combine(
-        doseRepository.observeRecent(300),
+        doseRepository.observeRecent(400),
         catalogRepository.observeInsulins(),
         catalogRepository.observeScenes(),
         catalogRepository.observeProfiles(),
@@ -85,8 +91,9 @@ class DashboardViewModel(
         _glucose,
         _refreshing,
         _nsError,
-    ) { session, glucose, refreshing, nsError ->
-        SessionNs(session, glucose, refreshing, nsError)
+        preferences.routineDismiss,
+    ) { session, glucose, refreshing, nsError, dismiss ->
+        SessionNs(session, glucose, refreshing, nsError, dismiss)
     }
 
     val state: StateFlow<DashboardUiState> = combine(dosesAndCatalog, sessionAndNs) { catalog, sessionNs ->
@@ -123,6 +130,18 @@ class DashboardViewModel(
             }.getOrDefault(false)
         }
 
+        val dismiss = sessionNs.dismiss
+        val dismissActiveToday = dismiss.date == today
+        val missingRoutines = when {
+            dismissActiveToday && dismiss.dismissAll -> emptyList()
+            else -> RoutinePatterns.missingUsualDoses(
+                doses = catalog.doses,
+                zone = zone,
+                now = Instant.now(),
+                dismissedKeys = if (dismissActiveToday) dismiss.keys else emptySet(),
+            )
+        }
+
         DashboardUiState(
             loading = false,
             refreshing = sessionNs.refreshing,
@@ -138,6 +157,7 @@ class DashboardViewModel(
             scenes = catalog.scenes.associateBy { it.id },
             settings = catalog.settings,
             basalReminder = showBasalReminder,
+            missingRoutines = missingRoutines,
             profileName = catalog.profiles.firstOrNull { it.id == sessionNs.session.profileId }?.name,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardUiState())
@@ -165,6 +185,18 @@ class DashboardViewModel(
     /** Len glykémiu (rýchle, napr. po návrate do appky). */
     fun refreshGlucose() {
         viewModelScope.launch { fetchNightscout() }
+    }
+
+    fun dismissMissingRoutine(key: String) {
+        viewModelScope.launch {
+            preferences.dismissRoutineKey(key, LocalDate.now(zone))
+        }
+    }
+
+    fun dismissAllMissingRoutinesToday() {
+        viewModelScope.launch {
+            preferences.dismissAllRoutinesToday(LocalDate.now(zone))
+        }
     }
 
     private suspend fun fetchNightscout() {
@@ -207,6 +239,7 @@ class DashboardViewModel(
         val glucose: GlucoseUi?,
         val refreshing: Boolean,
         val nsError: String?,
+        val dismiss: RoutineDismissState,
     )
 
     companion object {

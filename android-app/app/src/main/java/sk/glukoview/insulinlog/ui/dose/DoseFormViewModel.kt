@@ -26,10 +26,13 @@ import sk.glukoview.insulinlog.domain.InsulinType
 import sk.glukoview.insulinlog.domain.NightscoutGlucosePicker
 import sk.glukoview.insulinlog.domain.NightscoutReading
 import sk.glukoview.insulinlog.domain.Profile
+import sk.glukoview.insulinlog.domain.RoutinePatterns
+import sk.glukoview.insulinlog.domain.RoutineSuggestion
 import sk.glukoview.insulinlog.domain.Scene
 import sk.glukoview.insulinlog.domain.SceneSelection
 import sk.glukoview.insulinlog.ui.util.Formatters
 import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 
 data class DoseFormUiState(
@@ -65,6 +68,8 @@ data class DoseFormUiState(
     val existingDoses: List<DoseRecord> = emptyList(),
     /** Posledných 10 dávok (celá rodina) na rýchle opakovanie. */
     val recentForRepeat: List<DoseRecord> = emptyList(),
+    /** Návrhy podľa histórie (pracovný deň / víkend + čas). */
+    val routineSuggestions: List<RoutineSuggestion> = emptyList(),
     val glucoseRefreshing: Boolean = false,
 )
 
@@ -87,6 +92,8 @@ class DoseFormViewModel(
         val currentSite: String?,
     )
 
+    private val zone = ZoneId.systemDefault()
+
     val state: StateFlow<DoseFormUiState> = combine(
         _form,
         combine(
@@ -95,7 +102,8 @@ class DoseFormViewModel(
             catalogRepository.observeInjectionSites(),
             catalogRepository.observeProfiles(),
             combine(
-                doseRepository.observeRecent(100),
+                // Viac histórie = spoľahlivejšie rutinné vzory (±56 dní).
+                doseRepository.observeRecent(400),
                 catalogRepository.observeSettings(),
             ) { doses, settings -> doses to settings?.currentInjectionSite },
         ) { insulins, scenes, sites, profiles, doseSite ->
@@ -110,6 +118,15 @@ class DoseFormViewModel(
             isEdit = form.isEdit,
             firstSceneId = catalog.scenes.firstOrNull()?.id,
         )
+        val routine = if (form.isEdit) {
+            emptyList()
+        } else {
+            RoutinePatterns.suggestionsForTime(
+                doses = catalog.doses,
+                at = form.administeredAt,
+                zone = zone,
+            )
+        }
 
         form.copy(
             insulins = catalog.insulins,
@@ -118,6 +135,7 @@ class DoseFormViewModel(
             profiles = catalog.profiles.associateBy { it.id },
             existingDoses = catalog.doses,
             recentForRepeat = if (form.isEdit) emptyList() else catalog.doses.take(10),
+            routineSuggestions = routine,
             selectedInsulinId = form.selectedInsulinId ?: catalog.insulins.firstOrNull()?.id,
             selectedSceneId = sceneId,
             currentInjectionSite = catalog.currentSite,
@@ -285,6 +303,19 @@ class DoseFormViewModel(
         }
         viewModelScope.launch {
             fillGlucoseFromNightscout(at = now, forceLatest = true)
+        }
+    }
+
+    /** Predvyplní typický inzulín + dávku (+ scénu) z rutiny; čas formulára sa nemení. */
+    fun applyFromRoutine(tip: RoutineSuggestion) {
+        _form.update {
+            it.copy(
+                selectedInsulinId = tip.insulinId,
+                selectedSceneId = tip.sceneId,
+                sceneUserSet = true,
+                unitsText = formatUnitsField(tip.typicalUnits),
+                error = null,
+            )
         }
     }
 

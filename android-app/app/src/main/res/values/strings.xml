@@ -48,4 +48,15 @@
     <string name="duplicate_bolus_title">Nedávny bolus</string>
     <string name="basal_reminder">Bazálny inzulín ešte dnes nebol zaznamenaný</string>
     <string name="offline_queued">Uložené offline — odošle sa po pripojení</string>
+
+    <string name="routine_suggestions">Podľa rutiny</string>
+    <string name="routine_suggestions_hint">Z histórie v podobnom čase (pracovný deň / víkend). Ťuknutím predvyplníš — nie je to dávkovací poradca.</string>
+    <string name="routine_weekday">pracovný deň</string>
+    <string name="routine_weekend">víkend</string>
+    <string name="routine_missing_title">Obvyklá dávka ešte nie je</string>
+    <string name="routine_missing_hint">Len mäkká pripomienka podľa vašich zápisov. Žiadne push notifikácie.</string>
+    <string name="routine_missing_line">Okolo %1$s: %2$s %3$s</string>
+    <string name="routine_dismiss_one">Skryť</string>
+    <string name="routine_not_today">Dnes nie</string>
+    <string name="routine_log_now">Zapísať</string>
 </resources>
