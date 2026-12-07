@@ -35,8 +35,10 @@ data class RoutineSuggestion(
 }
 
 object RoutinePatterns {
-    const val WINDOW_MINUTES: Int = 45
-    const val MIN_SAMPLES: Int = 3
+    /** Širšie okno — jedlá sa často posunú o ±1 h. */
+    const val WINDOW_MINUTES: Int = 75
+    /** Dva výskyty už stačia na soft návrh (nie dávkovanie). */
+    const val MIN_SAMPLES: Int = 2
     const val LOOKBACK_DAYS: Long = 56
     /** Po typickom čase ešte počkáme, kým upozorníme na „chýba“. */
     const val MISSING_GRACE_MINUTES: Int = 20
@@ -74,9 +76,62 @@ object RoutinePatterns {
         return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2
     }
 
+    private fun sceneMode(group: List<DoseRecord>): Long? =
+        group.mapNotNull { it.sceneId }
+            .groupingBy { it }
+            .eachCount()
+            .maxByOrNull { it.value }
+            ?.key
+
+    private fun toSuggestion(
+        insulinId: Long,
+        group: List<DoseRecord>,
+        kind: DayKind,
+        zone: ZoneId,
+    ): RoutineSuggestion =
+        RoutineSuggestion(
+            insulinId = insulinId,
+            typicalUnits = median(group.map { it.units }),
+            sceneId = sceneMode(group),
+            sampleCount = group.size,
+            typicalMinuteOfDay = medianInt(group.map { minuteOfDay(it.administeredAt, zone) }),
+            dayKind = kind,
+        )
+
+    /**
+     * Zhlukovanie podľa času: dávky toho istého inzulínu v rovnakom dayKind,
+     * ktoré sú navzájom v ±[WINDOW_MINUTES] od mediánu klastra.
+     * Rieši rozpad na tvrdé 30-min sloty (17:50 vs 18:10 = jeden vzor).
+     */
+    fun clusterDosesByTime(
+        doses: List<DoseRecord>,
+        zone: ZoneId,
+        windowMinutes: Int = WINDOW_MINUTES,
+    ): List<List<DoseRecord>> {
+        if (doses.isEmpty()) return emptyList()
+        val ordered = doses.sortedBy { minuteOfDay(it.administeredAt, zone) }
+        val clusters = mutableListOf<MutableList<DoseRecord>>()
+        for (dose in ordered) {
+            val m = minuteOfDay(dose.administeredAt, zone)
+            val fit = clusters.firstOrNull { cluster ->
+                val center = medianInt(cluster.map { minuteOfDay(it.administeredAt, zone) })
+                minuteDistance(m, center) <= windowMinutes
+            }
+            if (fit != null) {
+                fit.add(dose)
+            } else {
+                clusters.add(mutableListOf(dose))
+            }
+        }
+        return clusters
+    }
+
     /**
      * Návrhy pre zápis okolo [at]: rovnaký typ dňa + čas ±[WINDOW_MINUTES],
      * zoskupené podľa inzulínu, min. [MIN_SAMPLES] výskytov.
+     *
+     * Najprv nájde vzory (clustery), potom vyberie tie, ktorých typický čas
+     * je blízko [at] — stabilnejšie než hrubý filter každej dávky na „now“.
      */
     fun suggestionsForTime(
         doses: List<DoseRecord>,
@@ -86,40 +141,38 @@ object RoutinePatterns {
     ): List<RoutineSuggestion> {
         val kind = dayKind(at.atZone(zone).toLocalDate())
         val targetMin = minuteOfDay(at, zone)
-        val cutoff = now.minusSeconds(LOOKBACK_DAYS * 24 * 3600)
+        val patterns = discoverPatterns(doses, zone, now)
+            .filter { it.dayKind == kind }
+            .filter { minuteDistance(it.typicalMinuteOfDay, targetMin) <= WINDOW_MINUTES }
 
+        if (patterns.isNotEmpty()) {
+            return patterns
+                .sortedByDescending { it.sampleCount }
+                .take(MAX_SUGGESTIONS)
+        }
+
+        // Fallback: priamy filter okolo [at], ak ešte nie je dosť na clustre
+        // (napr. 2 dávky v okne, ale roztrúsené cez hranicu slotu).
+        val cutoff = now.minusSeconds(LOOKBACK_DAYS * 24 * 3600)
         val matched = doses.filter { d ->
             d.deletedAt == null &&
                 !d.administeredAt.isBefore(cutoff) &&
                 dayKind(d.administeredAt.atZone(zone).toLocalDate()) == kind &&
                 minuteDistance(minuteOfDay(d.administeredAt, zone), targetMin) <= WINDOW_MINUTES
         }
-
         return matched
             .groupBy { it.insulinId }
             .mapNotNull { (insulinId, group) ->
                 if (group.size < MIN_SAMPLES) return@mapNotNull null
-                val sceneId = group.mapNotNull { it.sceneId }
-                    .groupingBy { it }
-                    .eachCount()
-                    .maxByOrNull { it.value }
-                    ?.key
-                RoutineSuggestion(
-                    insulinId = insulinId,
-                    typicalUnits = median(group.map { it.units }),
-                    sceneId = sceneId,
-                    sampleCount = group.size,
-                    typicalMinuteOfDay = medianInt(group.map { minuteOfDay(it.administeredAt, zone) }),
-                    dayKind = kind,
-                )
+                toSuggestion(insulinId, group, kind, zone)
             }
             .sortedByDescending { it.sampleCount }
             .take(MAX_SUGGESTIONS)
     }
 
     /**
-     * Silné vzory dňa (weekday/weekend): slot 30 min + inzulín.
-     * Použité na detekciu „obvyklá dávka ešte nie je“.
+     * Silné vzory dňa (weekday/weekend): inzulín + časový klaster (±WINDOW).
+     * Použité na detekciu „obvyklá dávka ešte nie je“ a na návrhy pri zápise.
      */
     fun discoverPatterns(
         doses: List<DoseRecord>,
@@ -130,26 +183,15 @@ object RoutinePatterns {
         val active = doses.filter { it.deletedAt == null && !it.administeredAt.isBefore(cutoff) }
         return active
             .groupBy { d ->
-                val kind = dayKind(d.administeredAt.atZone(zone).toLocalDate())
-                val slot = minuteOfDay(d.administeredAt, zone) / RoutineSuggestion.SLOT_MINUTES
-                Triple(kind, d.insulinId, slot)
+                dayKind(d.administeredAt.atZone(zone).toLocalDate()) to d.insulinId
             }
-            .mapNotNull { (key, group) ->
-                if (group.size < MIN_SAMPLES) return@mapNotNull null
-                val (kind, insulinId, _) = key
-                val sceneId = group.mapNotNull { it.sceneId }
-                    .groupingBy { it }
-                    .eachCount()
-                    .maxByOrNull { it.value }
-                    ?.key
-                RoutineSuggestion(
-                    insulinId = insulinId,
-                    typicalUnits = median(group.map { it.units }),
-                    sceneId = sceneId,
-                    sampleCount = group.size,
-                    typicalMinuteOfDay = medianInt(group.map { minuteOfDay(it.administeredAt, zone) }),
-                    dayKind = kind,
-                )
+            .flatMap { (key, group) ->
+                val (kind, insulinId) = key
+                clusterDosesByTime(group, zone)
+                    .mapNotNull { cluster ->
+                        if (cluster.size < MIN_SAMPLES) return@mapNotNull null
+                        toSuggestion(insulinId, cluster, kind, zone)
+                    }
             }
             .sortedByDescending { it.sampleCount }
     }

@@ -103,7 +103,7 @@ class DoseFormViewModel(
             catalogRepository.observeProfiles(),
             combine(
                 // Viac histórie = spoľahlivejšie rutinné vzory (±56 dní).
-                doseRepository.observeRecent(400),
+                doseRepository.observeRecent(600),
                 catalogRepository.observeSettings(),
             ) { doses, settings -> doses to settings?.currentInjectionSite },
         ) { insulins, scenes, sites, profiles, doseSite ->

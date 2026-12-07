@@ -25,7 +25,6 @@ class RoutinePatternsTest {
 
     @Test
     fun suggestions_requireMinSamplesSameWindow() {
-        val mondayEvening = ZonedDateTime.of(2026, 12, 1, 18, 0, 0, 0, zone) // Tue actually - use Mon
         // 2026-11-30 is Monday
         val doses = (0 until 4).map { week ->
             dose(
@@ -47,7 +46,50 @@ class RoutinePatternsTest {
         assertEquals(1, tips.size)
         assertEquals(10L, tips.first().insulinId)
         assertEquals(12.0, tips.first().typicalUnits, 0.01)
-        assertTrue(tips.first().sampleCount >= 3)
+        assertTrue(tips.first().sampleCount >= 2)
+    }
+
+    @Test
+    fun suggestions_withOnlyTwoSamples() {
+        val doses = listOf(
+            dose(10, 11.0, ZonedDateTime.of(2026, 11, 30, 12, 0, 0, 0, zone).toInstant()),
+            dose(10, 12.0, ZonedDateTime.of(2026, 12, 1, 12, 10, 0, 0, zone).toInstant()),
+        )
+        val at = ZonedDateTime.of(2026, 12, 7, 12, 5, 0, 0, zone).toInstant() // Mon
+        val now = ZonedDateTime.of(2026, 12, 7, 12, 5, 0, 0, zone).toInstant()
+        val tips = RoutinePatterns.suggestionsForTime(doses, at, zone, now)
+        assertEquals(1, tips.size)
+        assertEquals(10L, tips[0].insulinId)
+        assertEquals(2, tips[0].sampleCount)
+    }
+
+    @Test
+    fun suggestions_mergeAdjacentSlotTimes() {
+        // 17:50 a 18:20 by padali do rôznych 30-min slotov — majú zostať jeden vzor.
+        val doses = listOf(
+            dose(5, 8.0, ZonedDateTime.of(2026, 11, 16, 17, 50, 0, 0, zone).toInstant()), // Mon
+            dose(5, 8.5, ZonedDateTime.of(2026, 11, 23, 18, 20, 0, 0, zone).toInstant()), // Mon
+            dose(5, 8.0, ZonedDateTime.of(2026, 11, 30, 18, 5, 0, 0, zone).toInstant()), // Mon
+        )
+        val at = ZonedDateTime.of(2026, 12, 7, 18, 0, 0, 0, zone).toInstant()
+        val now = at
+        val tips = RoutinePatterns.suggestionsForTime(doses, at, zone, now)
+        assertEquals(1, tips.size)
+        assertEquals(3, tips[0].sampleCount)
+        assertTrue(RoutinePatterns.minuteDistance(tips[0].typicalMinuteOfDay, 18 * 60) <= 30)
+    }
+
+    @Test
+    fun suggestions_widerWindowCatchesSlightlyLateOpen() {
+        val doses = listOf(
+            dose(3, 6.0, ZonedDateTime.of(2026, 11, 24, 7, 30, 0, 0, zone).toInstant()),
+            dose(3, 6.0, ZonedDateTime.of(2026, 12, 1, 7, 40, 0, 0, zone).toInstant()),
+        )
+        // Otvorenie + o ~1 h neskôr než zvyk — stále v ±75 min.
+        val at = ZonedDateTime.of(2026, 12, 8, 8, 35, 0, 0, zone).toInstant() // Tue
+        val tips = RoutinePatterns.suggestionsForTime(doses, at, zone, at)
+        assertEquals(1, tips.size)
+        assertEquals(3L, tips[0].insulinId)
     }
 
     @Test
