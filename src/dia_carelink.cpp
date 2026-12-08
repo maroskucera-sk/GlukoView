@@ -1443,32 +1443,80 @@ static String carelinkTrendToDirection(const char *trend) {
     return "Flat";
 }
 
-static long parseCarelinkTime(JsonVariant last) {
-    const char *dt = last["datetime"] | "";
-    if (strlen(dt) == 0) dt = last["dateTime"] | "";
-    if (strlen(dt) > 0) {
-        int y = 0, mo = 0, d = 0, h = 0, mi = 0, se = 0;
-        if (sscanf(dt, "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &se) >= 6) {
-            long ts = (long)timegmUtc(y, mo, d, h, mi, se);
-            const char *tz = strchr(dt, 'T');
-            if (tz) {
-                const char *off = strpbrk(tz + 1, "+-");
-                if (off && strlen(off) >= 6 && off[3] == ':') {
-                    int oh = atoi(off + 1);
-                    int om = atoi(off + 4);
-                    long delta = (oh * 60L + om) * 60L;
-                    if (*off == '+') ts -= delta;
-                    else ts += delta;
-                }
-            }
-            return ts;
+static long parseCarelinkIso(const char *dt) {
+    if (!dt || !dt[0]) return 0;
+    char buf[40];
+    strncpy(buf, dt, sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = '\0';
+    for (char *p = buf; *p; ++p) {
+        if (*p == ' ') {
+            *p = 'T';
+            break;
         }
     }
-    double ms = last["timestamp"] | 0.0;
+    int y = 0, mo = 0, d = 0, h = 0, mi = 0, se = 0;
+    if (sscanf(buf, "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &se) < 6) return 0;
+    long ts = (long)timegmUtc(y, mo, d, h, mi, se);
+    if (ts <= 0) return 0;
+    const char *tpos = strchr(buf, 'T');
+    if (tpos) {
+        const char *off = strpbrk(tpos + 1, "+-");
+        if (off && strlen(off) >= 6 && off[3] == ':') {
+            int oh = atoi(off + 1);
+            int om = atoi(off + 4);
+            long delta = (oh * 60L + om) * 60L;
+            if (*off == '+') ts -= delta;
+            else ts += delta;
+        }
+    }
+    return ts > 0 ? ts : 0;
+}
+
+/** 0 = čas v odpovedi nie je. Nikdy nevymýšľa „teraz“, lebo opakovaná posledná hodnota by ostala čerstvá. */
+static long parseCarelinkTime(JsonVariant last) {
+    if (!last.is<JsonObject>()) return 0;
+    const char *dt = last["datetime"] | "";
+    if (!dt[0]) dt = last["dateTime"] | "";
+    if (!dt[0]) dt = last["date"] | "";
+    long ts = parseCarelinkIso(dt);
+    if (ts > 0) return ts;
+    JsonVariant stamp = last["timestamp"];
+    if (stamp.is<const char *>()) {
+        ts = parseCarelinkIso(stamp.as<const char *>());
+        if (ts > 0) return ts;
+    }
+    double ms = stamp | 0.0;
     if (ms > 1000000000000.0) return (long)(ms / 1000.0);
     if (ms > 1000000000.0) return (long)ms;
-    time_t now = time(nullptr);
-    return (now > 1700000000) ? (long)now : 0;
+    return 0;
+}
+
+/** Len stav na lastSG, nie horný sensorState: ten vie ostať NO_ERROR, kým meranie už nie je. */
+static bool carelinkReadingNotLive(const char *state) {
+    if (!state || !state[0]) return false;
+    char buf[40];
+    size_t n = 0;
+    for (; state[n] && n + 1 < sizeof(buf); n++) {
+        char c = state[n];
+        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+        buf[n] = c;
+    }
+    buf[n] = '\0';
+    static const char *kNotLive[] = {
+        "NO_DATA_FROM_PUMP",
+        "SENSOR_EXPIRED",
+        "CHANGE_SENSOR",
+        "SENSOR_ERROR",
+        "WARM_UP",
+        "WARMUP",
+        "LOST_SENSOR",
+        "SENSOR_DISCONNECTED",
+        "TRANSMITTER_DISCONNECTED",
+    };
+    for (size_t i = 0; i < sizeof(kNotLive) / sizeof(kNotLive[0]); i++) {
+        if (strcmp(buf, kNotLive[i]) == 0) return true;
+    }
+    return false;
 }
 
 static bool readGlucose(bool &authFail) {
@@ -1753,6 +1801,17 @@ static bool readGlucose(bool &authFail) {
     const char *trend = pd["lastSGTrend"] | "";
     long ts = last.is<JsonObject>() ? parseCarelinkTime(last) : 0;
     if (ts <= 0 && tsFromSgs > 0) ts = tsFromSgs;
+    const char *sensorState = last.is<JsonObject>() ? (last["sensorState"] | "") : "";
+
+    const int slot = (dia_active_slot >= 0 && dia_active_slot < 2) ? dia_active_slot : 0;
+    const DiaSlotReading &prev = slotReadings[slot];
+    const long prevTs = (prev.has_valid_reading && prev.timestamp > 0) ? prev.timestamp : 0;
+    // NO_ERROR a neznámy stav: čas z CareLinku, ako doteraz. Známý výpadok nesmie
+    // posunúť čas dopredu, ani keď cloud k poslednému číslu prilepí aktuálny čas.
+    if (carelinkReadingNotLive(sensorState) && prevTs > 0 && (ts <= 0 || ts > prevTs)) {
+        esp_rom_printf("[carelink] senzor %s, drzim ts\n", sensorState);
+        ts = prevTs;
+    }
     if (ts <= 0) {
         time_t now = time(nullptr);
         ts = (now > 1700000000) ? (long)now : 0;

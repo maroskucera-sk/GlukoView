@@ -9,8 +9,12 @@ const statusEl = document.getElementById("status");
 const barEl = document.getElementById("bar");
 const logEl = document.getElementById("log");
 const eraseEl = document.getElementById("erase");
-const buttons = [document.getElementById("btn-solo"), document.getElementById("btn-duo")];
+const CACHE = "15";
 let busy = false;
+
+function flashButtons() {
+  return [...document.querySelectorAll("button[data-board]")];
+}
 
 function say(text) {
   statusEl.textContent = text;
@@ -92,18 +96,25 @@ async function restartDuo(transport) {
 // Nechaj hlavičky ako v balíku (keep) – rovnako ako `pio upload`.
 function setBusy(on) {
   busy = on;
-  buttons.forEach((button) => {
-    button.disabled = on;
+  flashButtons().forEach((button) => {
+    button.disabled = on || button.dataset.unavailable === "1";
   });
   eraseEl.disabled = on;
 }
 
-async function loadParts(boardKey) {
-  const manifestUrl = new URL(`${boardKey}/manifest.json?v=14`, import.meta.url);
+function packageDir(boardKey, channel) {
+  return channel === "beta" ? `beta/${boardKey}` : boardKey;
+}
+
+async function loadParts(boardKey, channel) {
+  const manifestUrl = new URL(`${packageDir(boardKey, channel)}/manifest.json?v=${CACHE}`, import.meta.url);
   const manifest = await (await fetch(manifestUrl)).json();
+  if (manifest.available === false) {
+    throw new Error("Testovacia verzia zatiaľ nie je zverejnená. / No test build is published yet.");
+  }
   const parts = [];
   for (const part of manifest.builds[0].parts) {
-    const response = await fetch(new URL(`${part.path}?v=14`, manifestUrl));
+    const response = await fetch(new URL(`${part.path}?v=${encodeURIComponent(manifest.version)}`, manifestUrl));
     if (!response.ok) throw new Error(`Chýba súbor ${part.path}. / Missing ${part.path}.`);
     parts.push({
       data: new Uint8Array(await response.arrayBuffer()),
@@ -114,19 +125,33 @@ async function loadParts(boardKey) {
 }
 
 async function showVersions() {
+  const channels = document.querySelector("button[data-channel='beta']") ? ["stable", "beta"] : ["stable"];
   for (const key of ["solo", "duo"]) {
-    try {
-      const manifest = await (await fetch(`${key}/manifest.json?v=14`)).json();
-      document.getElementById(`ver-${key}`).textContent = manifest.version;
-      document.getElementById(`ver-${key}-en`).textContent = manifest.version;
-    } catch {
-      document.getElementById(`ver-${key}`).textContent = "—";
-      document.getElementById(`ver-${key}-en`).textContent = "—";
+    for (const channel of channels) {
+      const suffix = channel === "beta" ? "-beta" : "";
+      const el = document.getElementById(`ver-${key}${suffix}`);
+      const elEn = document.getElementById(`ver-${key}${suffix}-en`);
+      if (!el && !elEn) continue;
+      try {
+        const manifest = await (await fetch(`${packageDir(key, channel)}/manifest.json?v=${CACHE}`)).json();
+        const missing = manifest.available === false;
+        if (el) el.textContent = missing ? "zatiaľ nie je" : manifest.version;
+        if (elEn) elEn.textContent = missing ? "not published" : manifest.version;
+        if (missing) {
+          document.querySelectorAll(`button[data-board="${key}"][data-channel="beta"]`).forEach((button) => {
+            button.dataset.unavailable = "1";
+            button.disabled = true;
+          });
+        }
+      } catch {
+        if (el) el.textContent = "—";
+        if (elEn) elEn.textContent = "—";
+      }
     }
   }
 }
 
-async function flash(boardKey) {
+async function flash(boardKey, channel) {
   if (busy) return;
   if (!navigator.serial) {
     say("Otvor túto stránku v Chrome alebo Edge na počítači. / Open this page in Chrome or Edge on a computer.");
@@ -142,7 +167,7 @@ async function flash(boardKey) {
   let wrote = false;
   try {
     say("Načítavam súbory. / Loading files.");
-    const parts = await loadParts(boardKey);
+    const parts = await loadParts(boardKey, channel);
     const total = parts.reduce((sum, part) => sum + part.data.length, 0);
     say(`Vyber port ${board.name}. / Choose the ${board.name} port.`);
     const port = await navigator.serial.requestPort({
@@ -241,7 +266,8 @@ if (md5hex(new TextEncoder().encode("abc")) !== "900150983cd24fb0d6963f7d28e17f7
   say("Kontrola súčtu na tejto stránke nesedí. Nahrávanie je zastavené. / The checksum on this page is wrong. Flashing is stopped.");
   setBusy(true);
 } else {
-  document.getElementById("btn-solo").addEventListener("click", () => flash("solo"));
-  document.getElementById("btn-duo").addEventListener("click", () => flash("duo"));
+  flashButtons().forEach((button) => {
+    button.addEventListener("click", () => flash(button.dataset.board, button.dataset.channel || "stable"));
+  });
   showVersions();
 }

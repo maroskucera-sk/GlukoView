@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GlukoView – testovací firmvér</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; font: 16px/1.45 "Segoe UI", sans-serif; background: #0e141b; color: #e8eef4; }
+    main { max-width: 44rem; margin: 0 auto; padding: 1.5rem 1.1rem 3rem; }
+    h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+    h2 { font-size: 1.05rem; margin: 0 0 .35rem; }
+    p, li { margin: .35rem 0; }
+    .en { color: #9aabba; }
+    a { color: #8fd0ff; }
+    .card { background: #17202a; border: 1px solid #2a3a4a; border-radius: 12px; padding: .9rem 1rem; margin: .8rem 0; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+    button { width: 100%; margin-top: .7rem; border: 0; border-radius: 10px; padding: .75rem .8rem; font: 600 16px/1.2 "Segoe UI", sans-serif; background: #1f8fdb; color: #fff; cursor: pointer; }
+    button.restore { background: #2f6f45; }
+    button:disabled { opacity: .45; cursor: default; }
+    label.erase { display: flex; gap: .6rem; align-items: flex-start; background: #241c14; border-radius: 10px; padding: .75rem .85rem; }
+    label.erase input { width: 1.15rem; height: 1.15rem; margin-top: .15rem; flex: none; }
+    #status { min-height: 1.4em; font-weight: 650; }
+    progress { width: 100%; height: .7rem; }
+    pre { white-space: pre-wrap; word-break: break-word; max-height: 9rem; overflow: auto; background: #0b1016; color: #b7c4d0; border-radius: 8px; padding: .6rem .7rem; font-size: 12px; }
+    .legal { color: #8b98a5; font-size: 13px; }
+    @media (max-width: 700px) { .row { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Testovací firmvér</h1>
+    <p>Len pre pokročilých. Testovací balík je oddelený od fungujúcej verzie. Keď obrazovka po teste nesedí, nahráš späť tú istú verziu, ktorú majú ostatní.</p>
+    <p class="en">For advanced users. The test package is separate from the working build. If the screen misbehaves, flash back the same version everyone else is running.</p>
+
+    <div class="card">
+      <ul>
+        <li>Chrome alebo Edge na počítači, kábel v doske. Mazanie nechaj vypnuté, nech ostanú WiFi aj účet.</li>
+        <li>Keď sa Duo po teste nehlási, podrž BOOT, stlač RESET, pusti BOOT a zvoľ návrat.</li>
+        <li class="en">Chrome or Edge on a computer, cable in the board. Leave erase off so Wi-Fi and the account stay.</li>
+        <li class="en">If Duo does not respond after a test, hold BOOT, press RESET, release BOOT, then restore.</li>
+      </ul>
+    </div>
+
+    <label class="erase">
+      <input id="erase" type="checkbox">
+      <span>
+        Vymazať WiFi, súhlas a účet. Pri teste aj pri návrate nechaj vypnuté.
+        <span class="en">Erase Wi-Fi, the acknowledgement and the account. Leave this off for a test and for a restore.</span>
+      </span>
+    </label>
+
+    <div class="row">
+      <section class="card">
+        <h2>Solo</h2>
+        <p>Test <span id="ver-solo-beta">…</span>. Fungujúca verzia <span id="ver-solo">…</span>.</p>
+        <p class="en">Test <span id="ver-solo-beta-en">…</span>. Working build <span id="ver-solo-en">…</span>.</p>
+        <button type="button" data-board="solo" data-channel="beta">Nahrať test Solo</button>
+        <button class="restore" type="button" data-board="solo" data-channel="stable">Vrátiť fungujúce Solo</button>
+      </section>
+      <section class="card">
+        <h2>Duo</h2>
+        <p>Test <span id="ver-duo-beta">…</span>. Fungujúca verzia <span id="ver-duo">…</span>.</p>
+        <p class="en">Test <span id="ver-duo-beta-en">…</span>. Working build <span id="ver-duo-en">…</span>.</p>
+        <button type="button" data-board="duo" data-channel="beta">Nahrať test Duo</button>
+        <button class="restore" type="button" data-board="duo" data-channel="stable">Vrátiť fungujúce Duo</button>
+      </section>
+    </div>
+
+    <p id="status" role="status"></p>
+    <progress id="bar" max="100" value="0" hidden></progress>
+    <pre id="log" hidden></pre>
+
+    <p class="legal">Fungujúce súbory sú v priečinkoch solo a duo a test ich neprepíše. Nový test patrí do beta/solo alebo beta/duo: tie isté štyri súbory ako pri bežnom balíku, v manifest.json položka available na true a číslo version. <a href="index.html">Späť na bežné nahrávanie.</a></p>
+    <p class="legal en">The working files live in the solo and duo folders and a test does not replace them. A new test goes in beta/solo or beta/duo: the same four files as a normal package, with available set to true and a version number in manifest.json. <a href="index.html">Back to the normal installer.</a></p>
+  </main>
+  <script src="vendor/spark-md5.min.js"></script>
+  <script type="module" src="install.js?v=15"></script>
+</body>
+</html>
