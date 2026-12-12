@@ -89,4 +89,9 @@
     <string name="family_notes_hint">Typické SJ / g podľa jedla — rodinná ťaháčka, nie denník.</string>
     <string name="body_map">Mapa miest</string>
     <string name="body_map_hint">Rotácia iPort / CGM / vpichov. Soft tipy, nie lekársky predpis.</string>
+    <string name="body_map_front_back_hint">Ako v AAPS: prepni Pred / Zad a ťukni zónu. Soft tipy rotácie — nie lekársky predpis.</string>
+    <string name="body_side_front">Pred</string>
+    <string name="body_side_back">Zad</string>
+    <string name="body_side_front_caption">Predná strana tela</string>
+    <string name="body_side_back_caption">Zadná strana tela</string>
 </resources>

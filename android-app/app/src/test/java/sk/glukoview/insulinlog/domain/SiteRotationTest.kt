@@ -22,7 +22,7 @@ class SiteRotationTest {
         val newer = placement(SiteKind.IPORT, BodyRegion.ABDOMEN_RU, Instant.parse("2026-12-05T10:00:00Z"))
         val closed = placement(
             SiteKind.IPORT,
-            BodyRegion.THIGH_L,
+            BodyRegion.THIGH_FRONT_L,
             Instant.parse("2026-12-06T10:00:00Z"),
             removed = Instant.parse("2026-12-07T10:00:00Z"),
         )
@@ -35,20 +35,30 @@ class SiteRotationTest {
         val now = Instant.parse("2026-12-12T12:00:00Z")
         val recent = placement(
             SiteKind.CGM,
-            BodyRegion.ARM_L,
+            BodyRegion.ARM_FRONT_L,
             now.minus(3, ChronoUnit.DAYS),
         )
         val old = placement(
             SiteKind.CGM,
-            BodyRegion.ARM_R,
+            BodyRegion.ARM_FRONT_R,
             now.minus(20, ChronoUnit.DAYS),
         )
         val stats = SiteRotation.statsForKind(listOf(recent, old), SiteKind.CGM, now)
-        val left = stats.first { it.region == BodyRegion.ARM_L }
-        val right = stats.first { it.region == BodyRegion.ARM_R }
+        val left = stats.first { it.region == BodyRegion.ARM_FRONT_L }
+        val right = stats.first { it.region == BodyRegion.ARM_FRONT_R }
         assertFalse(left.reuseOk)
         assertTrue(right.reuseOk)
         assertEquals(14, left.reuseAfterDays)
+    }
+
+    @Test
+    fun regions_splitFrontAndBack() {
+        assertTrue(BodyRegion.onSide(BodySide.FRONT).all { it.side == BodySide.FRONT })
+        assertTrue(BodyRegion.onSide(BodySide.BACK).all { it.side == BodySide.BACK })
+        assertTrue(BodyRegion.ABDOMEN_LU.side == BodySide.FRONT)
+        assertTrue(BodyRegion.BUTTOCK_L.side == BodySide.BACK)
+        assertEquals(BodySide.FRONT.labelSk(), "Pred")
+        assertEquals(BodySide.BACK.labelSk(), "Zad")
     }
 
     @Test

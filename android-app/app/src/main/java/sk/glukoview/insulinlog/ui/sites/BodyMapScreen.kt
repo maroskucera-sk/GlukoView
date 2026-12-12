@@ -24,17 +24,21 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -46,10 +50,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import sk.glukoview.insulinlog.R
 import sk.glukoview.insulinlog.data.repository.CatalogRepository
 import sk.glukoview.insulinlog.data.repository.SitePlacementRepository
 import sk.glukoview.insulinlog.di.AppContainer
 import sk.glukoview.insulinlog.domain.BodyRegion
+import sk.glukoview.insulinlog.domain.BodySide
 import sk.glukoview.insulinlog.domain.SiteKind
 import sk.glukoview.insulinlog.domain.SitePlacement
 import sk.glukoview.insulinlog.domain.SiteRegionStats
@@ -59,6 +65,7 @@ import kotlin.math.hypot
 
 data class BodyMapUiState(
     val kind: SiteKind = SiteKind.IPORT,
+    val side: BodySide = BodySide.FRONT,
     val placements: List<SitePlacement> = emptyList(),
     val stats: List<SiteRegionStats> = emptyList(),
     val active: SitePlacement? = null,
@@ -71,16 +78,19 @@ class BodyMapViewModel(
     private val catalog: CatalogRepository,
 ) : ViewModel() {
     private val kindFlow = kotlinx.coroutines.flow.MutableStateFlow(SiteKind.IPORT)
+    private val sideFlow = kotlinx.coroutines.flow.MutableStateFlow(BodySide.FRONT)
     private val messageFlow = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
     val state: StateFlow<BodyMapUiState> = combine(
         kindFlow,
+        sideFlow,
         sites.observePlacements(),
         catalog.observeSettings(),
         messageFlow,
-    ) { kind, placements, settings, message ->
+    ) { kind, side, placements, settings, message ->
         BodyMapUiState(
             kind = kind,
+            side = side,
             placements = placements,
             stats = SiteRotation.statsForKind(placements, kind),
             active = SiteRotation.activePlacement(placements, kind),
@@ -94,17 +104,23 @@ class BodyMapViewModel(
         messageFlow.value = null
     }
 
+    fun setSide(side: BodySide) {
+        sideFlow.value = side
+        messageFlow.value = null
+    }
+
     fun place(region: BodyRegion) {
         viewModelScope.launch {
             val kind = kindFlow.value
             sites.place(kind = kind, region = region)
+            sideFlow.value = region.side
             messageFlow.value = when (kind) {
                 SiteKind.IPORT ->
-                    "iPort: ${region.labelSk}. Predvyplní sa do zápisu dávky."
+                    "iPort: ${region.labelSk} (${region.side.labelSk()}). Predvyplní sa do zápisu dávky."
                 SiteKind.CGM ->
-                    "CGM senzor: ${region.labelSk}."
+                    "CGM senzor: ${region.labelSk} (${region.side.labelSk()})."
                 SiteKind.INJECTION ->
-                    "Vpich: ${region.labelSk}."
+                    "Vpich: ${region.labelSk} (${region.side.labelSk()})."
             }
         }
     }
@@ -144,9 +160,20 @@ fun BodyMapScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     var selected by remember { mutableStateOf<BodyRegion?>(null) }
 
+    LaunchedEffect(state.side) {
+        if (selected != null && selected?.side != state.side) {
+            selected = null
+        }
+    }
+    // Pri zmene typu iPort/CGM/vpich raz skoč na stranu aktívneho miesta (ak existuje).
+    LaunchedEffect(state.kind) {
+        state.active?.region?.side?.let { vm.setSide(it) }
+        selected = null
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("Mapa miest") },
+            title = { Text(stringResource(R.string.body_map)) },
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Späť")
@@ -161,9 +188,7 @@ fun BodyMapScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Ťukni na zónu tela — iPort, vpich alebo CGM. " +
-                    "Štatistiky ukazujú, kedy bolo miesto naposledy a či je soft OK znova použiť. " +
-                    "Nie je to lekársky predpis rotácie.",
+                text = stringResource(R.string.body_map_front_back_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -184,9 +209,27 @@ fun BodyMapScreen(
                 }
             }
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BodySide.entries.forEach { side ->
+                    FilterChip(
+                        selected = state.side == side,
+                        onClick = {
+                            vm.setSide(side)
+                            selected = null
+                        },
+                        label = { Text(side.labelSk()) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
             state.active?.let { active ->
+                val sideHint = active.region?.side?.labelSk()?.let { " · $it" }.orEmpty()
                 Text(
-                    text = "Aktuálne (${state.kind.labelSk()}): ${active.displayLabel()} · " +
+                    text = "Aktuálne (${state.kind.labelSk()}): ${active.displayLabel()}$sideHint · " +
                         Formatters.localDateTime(active.placedAt),
                     style = MaterialTheme.typography.titleSmall,
                 )
@@ -204,7 +247,18 @@ fun BodyMapScreen(
                 )
             }
 
+            Text(
+                text = if (state.side == BodySide.FRONT) {
+                    stringResource(R.string.body_side_front_caption)
+                } else {
+                    stringResource(R.string.body_side_back_caption)
+                },
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+
             BodySilhouetteMap(
+                side = state.side,
                 kind = state.kind,
                 stats = state.stats,
                 activeRegionId = state.active?.regionId,
@@ -212,12 +266,15 @@ fun BodyMapScreen(
                 onSelect = { selected = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(340.dp),
+                    .height(360.dp),
             )
 
             selected?.let { region ->
                 val stat = state.stats.firstOrNull { it.region == region }
-                Text(region.labelSk, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "${region.labelSk} · ${region.side.labelSk()}",
+                    style = MaterialTheme.typography.titleMedium,
+                )
                 if (stat?.lastPlacedAt != null) {
                     val reuse = if (stat.reuseOk) {
                         "soft OK znova (≥${stat.reuseAfterDays} dní)"
@@ -262,7 +319,7 @@ fun BodyMapScreen(
                 used.forEach { s ->
                     val mark = if (s.reuseOk) "✓" else "…"
                     Text(
-                        "$mark ${s.region.labelSk} — pred ${s.daysSinceLast ?: "—"} d " +
+                        "$mark ${s.region.side.labelSk()} · ${s.region.labelSk} — pred ${s.daysSinceLast ?: "—"} d " +
                             "(${s.placementCount}×, cieľ ${s.reuseAfterDays}d)",
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -275,6 +332,7 @@ fun BodyMapScreen(
 
 @Composable
 private fun BodySilhouetteMap(
+    side: BodySide,
     kind: SiteKind,
     stats: List<SiteRegionStats>,
     activeRegionId: String?,
@@ -293,13 +351,14 @@ private fun BodySilhouetteMap(
         SiteKind.CGM -> Color(0xFF1565C0)
         SiteKind.INJECTION -> Color(0xFF6A1B9A)
     }
+    val regions = remember(side) { BodyRegion.onSide(side) }
 
     Canvas(
-        modifier = modifier.pointerInput(stats, kind) {
+        modifier = modifier.pointerInput(side, stats, kind) {
             detectTapGestures { offset ->
                 val w = size.width.toFloat()
                 val h = size.height.toFloat()
-                val hit = BodyRegion.entries.minByOrNull { region ->
+                val hit = regions.minByOrNull { region ->
                     hypot(
                         (region.mapX * w) - offset.x,
                         (region.mapY * h) - offset.y,
@@ -314,44 +373,9 @@ private fun BodySilhouetteMap(
     ) {
         val w = size.width
         val h = size.height
+        drawBodySilhouette(side = side, fill = fill, outline = outline, w = w, h = h)
 
-        // Simple front silhouette
-        val path = Path().apply {
-            moveTo(w * 0.50f, h * 0.06f)
-            cubicTo(w * 0.58f, h * 0.06f, w * 0.62f, h * 0.12f, w * 0.62f, h * 0.16f)
-            lineTo(w * 0.72f, h * 0.22f) // R shoulder
-            lineTo(w * 0.88f, h * 0.36f) // R arm
-            lineTo(w * 0.80f, h * 0.40f)
-            lineTo(w * 0.68f, h * 0.28f)
-            lineTo(w * 0.66f, h * 0.52f)
-            lineTo(w * 0.70f, h * 0.92f) // R leg
-            lineTo(w * 0.58f, h * 0.92f)
-            lineTo(w * 0.54f, h * 0.58f)
-            lineTo(w * 0.46f, h * 0.58f)
-            lineTo(w * 0.42f, h * 0.92f) // L leg
-            lineTo(w * 0.30f, h * 0.92f)
-            lineTo(w * 0.34f, h * 0.52f)
-            lineTo(w * 0.32f, h * 0.28f)
-            lineTo(w * 0.20f, h * 0.40f)
-            lineTo(w * 0.12f, h * 0.36f)
-            lineTo(w * 0.28f, h * 0.22f)
-            lineTo(w * 0.38f, h * 0.16f)
-            cubicTo(w * 0.38f, h * 0.12f, w * 0.42f, h * 0.06f, w * 0.50f, h * 0.06f)
-            close()
-        }
-        drawPath(path, fill)
-        drawPath(path, outline, style = Stroke(width = 3f))
-
-        // Abdomen box hint
-        drawRoundRect(
-            color = outline.copy(alpha = 0.25f),
-            topLeft = Offset(w * 0.32f, h * 0.32f),
-            size = Size(w * 0.36f, h * 0.22f),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(12f, 12f),
-            style = Stroke(width = 1.5f),
-        )
-
-        for (region in BodyRegion.entries) {
+        for (region in regions) {
             val stat = stats.firstOrNull { it.region == region }
             val cx = region.mapX * w
             val cy = region.mapY * h
@@ -366,5 +390,65 @@ private fun BodySilhouetteMap(
             drawCircle(color = color.copy(alpha = 0.85f), radius = radius, center = Offset(cx, cy))
             drawCircle(color = Color.White.copy(alpha = 0.9f), radius = 4f, center = Offset(cx, cy))
         }
+    }
+}
+
+private fun DrawScope.drawBodySilhouette(
+    side: BodySide,
+    fill: Color,
+    outline: Color,
+    w: Float,
+    h: Float,
+) {
+    val path = Path().apply {
+        moveTo(w * 0.50f, h * 0.06f)
+        cubicTo(w * 0.58f, h * 0.06f, w * 0.62f, h * 0.12f, w * 0.62f, h * 0.16f)
+        lineTo(w * 0.72f, h * 0.22f)
+        lineTo(w * 0.88f, h * 0.36f)
+        lineTo(w * 0.80f, h * 0.40f)
+        lineTo(w * 0.68f, h * 0.28f)
+        lineTo(w * 0.66f, h * 0.52f)
+        lineTo(w * 0.70f, h * 0.92f)
+        lineTo(w * 0.58f, h * 0.92f)
+        lineTo(w * 0.54f, h * 0.58f)
+        lineTo(w * 0.46f, h * 0.58f)
+        lineTo(w * 0.42f, h * 0.92f)
+        lineTo(w * 0.30f, h * 0.92f)
+        lineTo(w * 0.34f, h * 0.52f)
+        lineTo(w * 0.32f, h * 0.28f)
+        lineTo(w * 0.20f, h * 0.40f)
+        lineTo(w * 0.12f, h * 0.36f)
+        lineTo(w * 0.28f, h * 0.22f)
+        lineTo(w * 0.38f, h * 0.16f)
+        cubicTo(w * 0.38f, h * 0.12f, w * 0.42f, h * 0.06f, w * 0.50f, h * 0.06f)
+        close()
+    }
+    drawPath(path, fill)
+    drawPath(path, outline, style = Stroke(width = 3f))
+
+    if (side == BodySide.FRONT) {
+        drawRoundRect(
+            color = outline.copy(alpha = 0.25f),
+            topLeft = Offset(w * 0.32f, h * 0.32f),
+            size = Size(w * 0.36f, h * 0.22f),
+            cornerRadius = CornerRadius(12f, 12f),
+            style = Stroke(width = 1.5f),
+        )
+    } else {
+        // Zadný trup + zadok — slabé rámčeky ako AAPS zóny
+        drawRoundRect(
+            color = outline.copy(alpha = 0.25f),
+            topLeft = Offset(w * 0.34f, h * 0.34f),
+            size = Size(w * 0.32f, h * 0.16f),
+            cornerRadius = CornerRadius(12f, 12f),
+            style = Stroke(width = 1.5f),
+        )
+        drawRoundRect(
+            color = outline.copy(alpha = 0.25f),
+            topLeft = Offset(w * 0.34f, h * 0.48f),
+            size = Size(w * 0.32f, h * 0.14f),
+            cornerRadius = CornerRadius(12f, 12f),
+            style = Stroke(width = 1.5f),
+        )
     }
 }

@@ -27,40 +27,65 @@ enum class SiteKind {
     }
 }
 
+/** Predná / zadná strana tela — ako AAPS Site Rotation (Front / Back). */
+enum class BodySide {
+    FRONT,
+    BACK;
+
+    fun labelSk(): String = when (this) {
+        FRONT -> "Pred"
+        BACK -> "Zad"
+    }
+}
+
 /** Hrubá zóna tela — pre vizuálnu mapu. */
 enum class BodyZone {
     ABDOMEN,
     THIGH,
     ARM,
     BUTTOCK,
+    LOWER_BACK,
 }
 
 /**
- * Stabilné regióny (AAPS-štýl rotácia).
+ * Stabilné regióny (AAPS-štýl: Pred / Zad).
  * id ide do DB / dose.injectionSite label sa skladá z kind + label.
+ * Súradnice sú relatívne (0–1) na siluete danej strany.
  */
 enum class BodyRegion(
     val id: String,
     val labelSk: String,
     val zone: BodyZone,
-    /** Relatívne súradnice na mape (0–1, front silueta). */
+    val side: BodySide,
     val mapX: Float,
     val mapY: Float,
 ) {
-    ABDOMEN_LU("abdomen_lu", "Brucho ľavé horné", BodyZone.ABDOMEN, 0.38f, 0.38f),
-    ABDOMEN_RU("abdomen_ru", "Brucho pravé horné", BodyZone.ABDOMEN, 0.62f, 0.38f),
-    ABDOMEN_LL("abdomen_ll", "Brucho ľavé dolné", BodyZone.ABDOMEN, 0.38f, 0.48f),
-    ABDOMEN_RL("abdomen_rl", "Brucho pravé dolné", BodyZone.ABDOMEN, 0.62f, 0.48f),
-    THIGH_L("thigh_l", "Stehno ľavé", BodyZone.THIGH, 0.40f, 0.72f),
-    THIGH_R("thigh_r", "Stehno pravé", BodyZone.THIGH, 0.60f, 0.72f),
-    ARM_L("arm_l", "Rameno ľavé", BodyZone.ARM, 0.18f, 0.32f),
-    ARM_R("arm_r", "Rameno pravé", BodyZone.ARM, 0.82f, 0.32f),
-    BUTTOCK_L("buttock_l", "Zadok ľavý", BodyZone.BUTTOCK, 0.40f, 0.58f),
-    BUTTOCK_R("buttock_r", "Zadok pravý", BodyZone.BUTTOCK, 0.60f, 0.58f);
+    // —— Pred ——
+    ABDOMEN_LU("abdomen_lu", "Brucho ľavé horné", BodyZone.ABDOMEN, BodySide.FRONT, 0.38f, 0.38f),
+    ABDOMEN_RU("abdomen_ru", "Brucho pravé horné", BodyZone.ABDOMEN, BodySide.FRONT, 0.62f, 0.38f),
+    ABDOMEN_LL("abdomen_ll", "Brucho ľavé dolné", BodyZone.ABDOMEN, BodySide.FRONT, 0.38f, 0.48f),
+    ABDOMEN_RL("abdomen_rl", "Brucho pravé dolné", BodyZone.ABDOMEN, BodySide.FRONT, 0.62f, 0.48f),
+    ARM_FRONT_L("arm_l", "Rameno predné ľavé", BodyZone.ARM, BodySide.FRONT, 0.18f, 0.32f),
+    ARM_FRONT_R("arm_r", "Rameno predné pravé", BodyZone.ARM, BodySide.FRONT, 0.82f, 0.32f),
+    THIGH_FRONT_L("thigh_l", "Stehno predné ľavé", BodyZone.THIGH, BodySide.FRONT, 0.40f, 0.72f),
+    THIGH_FRONT_R("thigh_r", "Stehno predné pravé", BodyZone.THIGH, BodySide.FRONT, 0.60f, 0.72f),
+
+    // —— Zad ——
+    LOWER_BACK_L("lower_back_l", "Driek ľavý", BodyZone.LOWER_BACK, BodySide.BACK, 0.40f, 0.42f),
+    LOWER_BACK_R("lower_back_r", "Driek pravý", BodyZone.LOWER_BACK, BodySide.BACK, 0.60f, 0.42f),
+    BUTTOCK_L("buttock_l", "Zadok ľavý", BodyZone.BUTTOCK, BodySide.BACK, 0.40f, 0.54f),
+    BUTTOCK_R("buttock_r", "Zadok pravý", BodyZone.BUTTOCK, BodySide.BACK, 0.60f, 0.54f),
+    ARM_BACK_L("arm_back_l", "Rameno zadné ľavé", BodyZone.ARM, BodySide.BACK, 0.18f, 0.32f),
+    ARM_BACK_R("arm_back_r", "Rameno zadné pravé", BodyZone.ARM, BodySide.BACK, 0.82f, 0.32f),
+    THIGH_BACK_L("thigh_back_l", "Stehno zadné ľavé", BodyZone.THIGH, BodySide.BACK, 0.40f, 0.72f),
+    THIGH_BACK_R("thigh_back_r", "Stehno zadné pravé", BodyZone.THIGH, BodySide.BACK, 0.60f, 0.72f);
 
     companion object {
         fun fromId(id: String?): BodyRegion? =
             entries.firstOrNull { it.id.equals(id, ignoreCase = true) }
+
+        fun onSide(side: BodySide): List<BodyRegion> =
+            entries.filter { it.side == side }
     }
 }
 
@@ -151,12 +176,13 @@ object SiteRotation {
             if (active == null && stats.isEmpty()) continue
             lines += "${kind.labelSk()}:"
             active?.let {
-                lines += "  aktuálne: ${it.displayLabel()} (od ${it.placedAt})"
+                val side = it.region?.side?.labelSk()?.let { s -> " · $s" }.orEmpty()
+                lines += "  aktuálne: ${it.displayLabel()}$side (od ${it.placedAt})"
             }
             for (s in stats) {
                 val days = s.daysSinceLast?.let { "${it}d" } ?: "—"
                 val reuse = if (s.reuseOk) "OK znova" else "ešte počkať"
-                lines += "  ${s.region.labelSk}: naposledy pred $days · ${s.placementCount}× · $reuse (≥${s.reuseAfterDays}d)"
+                lines += "  ${s.region.side.labelSk()} · ${s.region.labelSk}: pred $days · ${s.placementCount}× · $reuse (≥${s.reuseAfterDays}d)"
             }
         }
         return lines
