@@ -143,3 +143,58 @@ interface SyncMetaDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: SyncMetaEntity)
 }
+
+@Dao
+interface FamilyNoteDao {
+    @Query("SELECT * FROM family_notes ORDER BY sortOrder, localId")
+    fun observeAll(): Flow<List<FamilyNoteEntity>>
+
+    @Query("SELECT * FROM family_notes ORDER BY sortOrder, localId")
+    suspend fun getAll(): List<FamilyNoteEntity>
+
+    @Query("SELECT COUNT(*) FROM family_notes")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: FamilyNoteEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<FamilyNoteEntity>)
+
+    @Query("DELETE FROM family_notes WHERE localId = :id")
+    suspend fun deleteById(id: Long)
+}
+
+@Dao
+interface SitePlacementDao {
+    @Query("SELECT * FROM site_placements ORDER BY placedAtEpochMs DESC")
+    fun observeAll(): Flow<List<SitePlacementEntity>>
+
+    @Query("SELECT * FROM site_placements ORDER BY placedAtEpochMs DESC")
+    suspend fun getAll(): List<SitePlacementEntity>
+
+    @Query(
+        """
+        SELECT * FROM site_placements
+        WHERE kind = :kind AND removedAtEpochMs IS NULL
+        ORDER BY placedAtEpochMs DESC
+        LIMIT 1
+        """,
+    )
+    fun observeActive(kind: String): Flow<SitePlacementEntity?>
+
+    @Query("SELECT * FROM site_placements WHERE uuid = :uuid LIMIT 1")
+    suspend fun getByUuid(uuid: String): SitePlacementEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: SitePlacementEntity): Long
+
+    @Query(
+        """
+        UPDATE site_placements
+        SET removedAtEpochMs = :removedAt, updatedAtEpochMs = :updatedAt
+        WHERE kind = :kind AND removedAtEpochMs IS NULL
+        """,
+    )
+    suspend fun closeActive(kind: String, removedAt: Long, updatedAt: Long)
+}

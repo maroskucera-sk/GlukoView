@@ -85,6 +85,7 @@ fun AddDoseScreen(
             container.syncRepository,
             container.nightscout,
             container.preferences,
+            container.familyNotesRepository,
         ),
     )
     val state by vm.state.collectAsStateWithLifecycle()
@@ -286,6 +287,30 @@ fun AddDoseScreen(
             )
 
             SectionLabel(stringResource(R.string.carbs))
+            if (state.familyNoteTips.isNotEmpty()) {
+                Text(
+                    text = "Z poznámok:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    state.familyNoteTips.forEach { tip ->
+                        val label = buildString {
+                            append(tip.title)
+                            tip.carbsSj?.let { append(" · SJ $it") }
+                            tip.carbsGrams?.let { append(" · ${it}g") }
+                        }
+                        FilterChip(
+                            selected = false,
+                            onClick = { vm.applyFamilyNoteCarbs(tip) },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = state.carbsSjText,
@@ -307,8 +332,13 @@ fun AddDoseScreen(
 
             SectionLabel(stringResource(R.string.injection_site))
             if (!state.currentInjectionSite.isNullOrBlank()) {
+                val iportHint = if (Formatters.isIportSite(state.currentInjectionSite)) {
+                    " (iPort — predvyplnené z mapy / aktuálneho miesta)"
+                } else {
+                    ""
+                }
                 Text(
-                    text = "Aktuálne nasadené: ${Formatters.siteLabel(state.currentInjectionSite)}",
+                    text = "Aktuálne nasadené: ${Formatters.siteLabel(state.currentInjectionSite)}$iportHint",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -316,7 +346,15 @@ fun AddDoseScreen(
                     FilterChip(
                         selected = state.injectionSite == state.currentInjectionSite,
                         onClick = vm::useCurrentSite,
-                        label = { Text("Použiť aktuálne") },
+                        label = {
+                            Text(
+                                if (Formatters.isIportSite(state.currentInjectionSite)) {
+                                    "Použiť iPort"
+                                } else {
+                                    "Použiť aktuálne"
+                                },
+                            )
+                        },
                     )
                     if (!state.injectionSite.isNullOrBlank() &&
                         state.injectionSite != state.currentInjectionSite

@@ -55,6 +55,8 @@ import sk.glukoview.insulinlog.ui.export.DoctorShareSheet
 fun SettingsScreen(
     container: AppContainer,
     onLoggedOut: () -> Unit,
+    onOpenFamilyNotes: () -> Unit = {},
+    onOpenBodyMap: () -> Unit = {},
 ) {
     val vm: SettingsViewModel = viewModel(
         factory = SettingsViewModel.factory(
@@ -420,9 +422,26 @@ fun SettingsScreen(
                 ) { Text("Pridať") }
             }
 
+            Section("Poznámky a mapa miest")
+            Text(
+                text = "Ťaháčka SJ podľa jedla + vizuálna mapa iPort / CGM / vpichov (rotácia).",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = onOpenFamilyNotes,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+            ) { Text("Poznámky (SJ podľa jedla)") }
+            OutlinedButton(
+                onClick = onOpenBodyMap,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+            ) { Text("Mapa miest (iPort / CGM / vpich)") }
+
             Section("Miesta vpichu")
             Text(
-                text = "Katalóg miest (Brucho, iPort, …). „Aktuálne nasadené“ je zdieľané v rodine — napr. kde máte teraz iPort.",
+                text = "Katalóg miest (Brucho, iPort, …). „Aktuálne nasadené“ je zdieľané v rodine — napr. kde máte teraz iPort. Pri označení iPort na mape sa predvyplní do zápisu dávky.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -41,9 +41,11 @@ import sk.glukoview.insulinlog.ui.glychart.ChartScreen
 import sk.glukoview.insulinlog.ui.dashboard.DashboardScreen
 import sk.glukoview.insulinlog.ui.dose.AddDoseScreen
 import sk.glukoview.insulinlog.ui.history.HistoryScreen
+import sk.glukoview.insulinlog.ui.notes.FamilyNotesScreen
 import sk.glukoview.insulinlog.ui.onboarding.OnboardingScreen
 import sk.glukoview.insulinlog.ui.onboarding.OnboardingViewModel
 import sk.glukoview.insulinlog.ui.settings.SettingsScreen
+import sk.glukoview.insulinlog.ui.sites.BodyMapScreen
 
 @Composable
 fun AppNavHost(container: AppContainer) {
@@ -157,6 +159,20 @@ fun AppNavHost(container: AppContainer) {
                             popUpTo(0) { inclusive = true }
                         }
                     },
+                    onOpenFamilyNotes = { navController.navigate(Routes.FAMILY_NOTES) },
+                    onOpenBodyMap = { navController.navigate(Routes.BODY_MAP) },
+                )
+            }
+            composable(Routes.FAMILY_NOTES) {
+                FamilyNotesScreen(
+                    container = container,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(Routes.BODY_MAP) {
+                BodyMapScreen(
+                    container = container,
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable(Routes.ADD_DOSE) {

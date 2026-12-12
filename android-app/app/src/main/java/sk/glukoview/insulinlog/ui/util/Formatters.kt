@@ -81,4 +81,8 @@ object Formatters {
             else -> site
         }
     }
+
+    /** True ak label vyzerá ako iPort (mapa / katalóg). */
+    fun isIportSite(site: String?): Boolean =
+        !site.isNullOrBlank() && site.contains("iport", ignoreCase = true)
 }

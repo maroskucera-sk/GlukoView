@@ -93,3 +93,38 @@ data class SyncMetaEntity(
     val familyId: Long?,
     val familyName: String?,
 )
+
+/** Lokálna rodinná ťaháčka (SJ/g podľa jedla). */
+@Entity(
+    tableName = "family_notes",
+    indices = [Index(value = ["key"], unique = true)],
+)
+data class FamilyNoteEntity(
+    @PrimaryKey(autoGenerate = true) val localId: Long = 0,
+    val key: String,
+    val title: String,
+    val carbsSj: Double? = null,
+    val carbsGrams: Double? = null,
+    val bodyText: String? = null,
+    val sortOrder: Int = 0,
+    val updatedAtEpochMs: Long,
+)
+
+/** História nasadenia iPort / vpich / CGM na mape tela. */
+@Entity(
+    tableName = "site_placements",
+    indices = [
+        Index(value = ["uuid"], unique = true),
+        Index(value = ["kind", "placedAtEpochMs"]),
+    ],
+)
+data class SitePlacementEntity(
+    @PrimaryKey(autoGenerate = true) val localId: Long = 0,
+    val uuid: String,
+    val kind: String,
+    val regionId: String,
+    val placedAtEpochMs: Long,
+    val removedAtEpochMs: Long? = null,
+    val note: String? = null,
+    val updatedAtEpochMs: Long,
+)

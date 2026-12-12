@@ -8,6 +8,8 @@ import sk.glukoview.insulinlog.data.repository.AuthRepository
 import sk.glukoview.insulinlog.data.repository.CatalogRepository
 import sk.glukoview.insulinlog.data.repository.DoseRepository
 import sk.glukoview.insulinlog.data.repository.ExportRepository
+import sk.glukoview.insulinlog.data.repository.FamilyNotesRepository
+import sk.glukoview.insulinlog.data.repository.SitePlacementRepository
 import sk.glukoview.insulinlog.data.repository.SyncRepository
 
 /** Jednoduchý manuálny DI kontajner (bez Hiltu) — stačí pre MVVM základ. */
@@ -22,5 +24,7 @@ class AppContainer(context: Context) {
     val syncRepository = SyncRepository(database, preferences)
     val doseRepository = DoseRepository(database)
     val catalogRepository = CatalogRepository(database, preferences)
+    val familyNotesRepository = FamilyNotesRepository(database)
+    val sitePlacementRepository = SitePlacementRepository(database, catalogRepository)
     val exportRepository = ExportRepository(appContext, database, nightscout)
 }

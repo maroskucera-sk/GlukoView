@@ -9,11 +9,15 @@ import sk.glukoview.insulinlog.data.local.AppDatabase
 import sk.glukoview.insulinlog.data.local.DoseEntity
 import sk.glukoview.insulinlog.data.nightscout.NightscoutClient
 import sk.glukoview.insulinlog.data.remote.DtoMappers.toDomain
+import sk.glukoview.insulinlog.domain.BodyRegion
 import sk.glukoview.insulinlog.domain.ChartMetrics
 import sk.glukoview.insulinlog.domain.GlucoseUnit
 import sk.glukoview.insulinlog.domain.GlucoseUnits
 import sk.glukoview.insulinlog.domain.NightscoutReading
 import sk.glukoview.insulinlog.domain.ReportAnalytics
+import sk.glukoview.insulinlog.domain.SiteKind
+import sk.glukoview.insulinlog.domain.SitePlacement
+import sk.glukoview.insulinlog.domain.SiteRotation
 import sk.glukoview.insulinlog.ui.util.Formatters
 import java.io.File
 import java.io.FileOutputStream
@@ -36,6 +40,10 @@ data class DoctorExportMeta(
     val profileName: String? = null,
     val familyName: String? = null,
     val routineSummary: String? = null,
+    /** Predpripravené riadky rotácie miest (iPort/CGM/vpich). */
+    val siteSummaryLines: List<String> = emptyList(),
+    /** Rodinné poznámky (SJ podľa jedla). */
+    val familyNoteLines: List<String> = emptyList(),
 )
 
 /**
@@ -61,8 +69,38 @@ class ExportRepository(
         val insulins = db.insulins().getAll().associateBy { it.id }
         val scenes = db.scenes().getAll().associateBy { it.id }
         val syncMeta = db.syncMeta().get()
+        val placements = db.sitePlacements().getAll().map { e ->
+            SitePlacement(
+                localId = e.localId,
+                uuid = e.uuid,
+                kind = SiteKind.fromStorage(e.kind),
+                regionId = e.regionId,
+                placedAt = Instant.ofEpochMilli(e.placedAtEpochMs),
+                removedAt = e.removedAtEpochMs?.let { Instant.ofEpochMilli(it) },
+                note = e.note,
+                updatedAt = Instant.ofEpochMilli(e.updatedAtEpochMs),
+            )
+        }
+        val siteLines = meta.siteSummaryLines.ifEmpty {
+            formatSiteSummary(placements, settings?.currentInjectionSite)
+        }
+        val noteLines = meta.familyNoteLines.ifEmpty {
+            db.familyNotes().getAll()
+                .filter { it.carbsSj != null || it.carbsGrams != null || !it.bodyText.isNullOrBlank() }
+                .sortedBy { it.sortOrder }
+                .map { n ->
+                    val carbs = listOfNotNull(
+                        n.carbsSj?.let { "SJ $it" },
+                        n.carbsGrams?.let { "${it}g" },
+                    ).joinToString(" · ")
+                    listOfNotNull(n.title, carbs.takeIf { it.isNotBlank() }, n.bodyText?.take(80))
+                        .joinToString(" — ")
+                }
+        }
         val resolvedMeta = meta.copy(
             familyName = meta.familyName ?: syncMeta?.familyName,
+            siteSummaryLines = siteLines,
+            familyNoteLines = noteLines,
         )
 
         var nsOk = false
@@ -133,6 +171,14 @@ class ExportRepository(
             )
         }
         meta.routineSummary?.let { sb.append("# $it\n") }
+        if (meta.siteSummaryLines.isNotEmpty()) {
+            sb.append("# Miesta / rotácia:\n")
+            meta.siteSummaryLines.forEach { sb.append("#   $it\n") }
+        }
+        if (meta.familyNoteLines.isNotEmpty()) {
+            sb.append("# Rodinné poznámky (SJ):\n")
+            meta.familyNoteLines.forEach { sb.append("#   $it\n") }
+        }
         sb.append("# Toto nie je zdravotnícka pomôcka.\n")
         sb.append(
             "Typ;Datum_cas;Gly_mmol;Gly_mgdl;Trend;Inzulin;Kategoria;Jednotky;Profil;Scena;SJ;Sacharidy_g;Miesto_vpichu;Poznamka;Gly_pri_davke\n",
@@ -429,6 +475,24 @@ class ExportRepository(
         meta.routineSummary?.let { line(it, small, 12f) }
         line("Toto nie je zdravotnícka pomôcka.", small, 16f)
 
+        // —— Miesta / rotácia ——
+        if (meta.siteSummaryLines.isNotEmpty()) {
+            line("Miesta / rotácia (iPort · CGM · vpich)", titlePaint, 16f)
+            for (s in meta.siteSummaryLines) {
+                line(s, small, 11f)
+            }
+            y += 6f
+        }
+
+        // —— Rodinné poznámky (SJ) ——
+        if (meta.familyNoteLines.isNotEmpty()) {
+            line("Rodinné poznámky (typické SJ / g)", titlePaint, 16f)
+            for (n in meta.familyNoteLines) {
+                line("  $n", small, 11f)
+            }
+            y += 6f
+        }
+
         // —— Graf(y) ——
         if (useDayPanels) {
             line("Denné panely CGM + inzulín", titlePaint, 16f)
@@ -545,4 +609,34 @@ class ExportRepository(
 
     private fun pct(value: Double?): String =
         value?.let { String.format("%.0f%%", it) } ?: "—"
+
+    private fun formatSiteSummary(
+        placements: List<SitePlacement>,
+        currentDoseSite: String?,
+    ): List<String> {
+        val zone = ZoneId.systemDefault()
+        val fmt = DateTimeFormatter.ofPattern("d. M. H:mm").withZone(zone)
+        val lines = mutableListOf<String>()
+        if (!currentDoseSite.isNullOrBlank()) {
+            lines += "Aktuálne miesto pre dávku: ${Formatters.siteLabel(currentDoseSite)}"
+        }
+        for (kind in SiteKind.entries) {
+            val active = SiteRotation.activePlacement(placements, kind)
+            val stats = SiteRotation.statsForKind(placements, kind)
+                .filter { it.placementCount > 0 }
+                .take(5)
+            if (active == null && stats.isEmpty()) continue
+            lines += "${kind.labelSk()}:"
+            active?.let {
+                val region = BodyRegion.fromId(it.regionId)?.labelSk ?: it.regionId
+                lines += "  aktuálne: $region (od ${fmt.format(it.placedAt)})"
+            }
+            for (s in stats) {
+                val days = s.daysSinceLast?.let { "${it}d" } ?: "—"
+                val reuse = if (s.reuseOk) "OK znova" else "ešte počkať"
+                lines += "  ${s.region.labelSk}: pred $days · ${s.placementCount}× · $reuse (≥${s.reuseAfterDays}d)"
+            }
+        }
+        return lines
+    }
 }

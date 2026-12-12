@@ -15,10 +15,12 @@ import sk.glukoview.insulinlog.data.local.UserPreferences
 import sk.glukoview.insulinlog.data.nightscout.NightscoutClient
 import sk.glukoview.insulinlog.data.repository.CatalogRepository
 import sk.glukoview.insulinlog.data.repository.DoseRepository
+import sk.glukoview.insulinlog.data.repository.FamilyNotesRepository
 import sk.glukoview.insulinlog.data.repository.SyncRepository
 import sk.glukoview.insulinlog.domain.DoseRecord
 import sk.glukoview.insulinlog.domain.DuplicateBolusChecker
 import sk.glukoview.insulinlog.domain.DuplicateBolusWarning
+import sk.glukoview.insulinlog.domain.FamilyNote
 import sk.glukoview.insulinlog.domain.GlucoseUnit
 import sk.glukoview.insulinlog.domain.GlucoseUnits
 import sk.glukoview.insulinlog.domain.InjectionSite
@@ -70,6 +72,8 @@ data class DoseFormUiState(
     val recentForRepeat: List<DoseRecord> = emptyList(),
     /** Návrhy podľa histórie (pracovný deň / víkend + čas). */
     val routineSuggestions: List<RoutineSuggestion> = emptyList(),
+    /** Poznámky s vyplnenými SJ/g — rýchle predvyplnenie sacharidov. */
+    val familyNoteTips: List<FamilyNote> = emptyList(),
     val glucoseRefreshing: Boolean = false,
 )
 
@@ -80,6 +84,7 @@ class DoseFormViewModel(
     private val syncRepository: SyncRepository,
     private val nightscout: NightscoutClient,
     private val preferences: UserPreferences,
+    private val familyNotesRepository: FamilyNotesRepository,
 ) : ViewModel() {
     private val _form = MutableStateFlow(DoseFormUiState(uuid = editUuid ?: UUID.randomUUID().toString(), isEdit = editUuid != null))
 
@@ -105,13 +110,15 @@ class DoseFormViewModel(
                 // Viac histórie = spoľahlivejšie rutinné vzory (±56 dní).
                 doseRepository.observeRecent(600),
                 catalogRepository.observeSettings(),
-            ) { doses, settings -> doses to settings?.currentInjectionSite },
-        ) { insulins, scenes, sites, profiles, doseSite ->
+                familyNotesRepository.observeNotes(),
+            ) { doses, settings, notes -> Triple(doses, settings?.currentInjectionSite, notes) },
+        ) { insulins, scenes, sites, profiles, doseSiteNotes ->
             CatalogBundle(
-                insulins, scenes, sites, profiles, doseSite.first, doseSite.second,
-            )
+                insulins, scenes, sites, profiles, doseSiteNotes.first, doseSiteNotes.second,
+            ) to doseSiteNotes.third
         },
-    ) { form, catalog ->
+    ) { form, catalogAndNotes ->
+        val (catalog, notes) = catalogAndNotes
         val sceneId = SceneSelection.resolve(
             selectedSceneId = form.selectedSceneId,
             sceneUserSet = form.sceneUserSet,
@@ -127,6 +134,7 @@ class DoseFormViewModel(
                 zone = zone,
             )
         }
+        val noteTips = notes.filter { it.carbsSj != null || it.carbsGrams != null }
 
         form.copy(
             insulins = catalog.insulins,
@@ -136,6 +144,7 @@ class DoseFormViewModel(
             existingDoses = catalog.doses,
             recentForRepeat = if (form.isEdit) emptyList() else catalog.doses.take(10),
             routineSuggestions = routine,
+            familyNoteTips = noteTips,
             selectedInsulinId = form.selectedInsulinId ?: catalog.insulins.firstOrNull()?.id,
             selectedSceneId = sceneId,
             currentInjectionSite = catalog.currentSite,
@@ -145,6 +154,7 @@ class DoseFormViewModel(
 
     init {
         viewModelScope.launch {
+            familyNotesRepository.ensureSeeded()
             val session = preferences.session.first()
             val settings = catalogRepository.getSettings()
             _form.update {
@@ -250,6 +260,18 @@ class DoseFormViewModel(
     fun setGlucose(text: String) = _form.update { it.copy(glucoseText = text.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }) }
     fun setCarbsSj(text: String) = _form.update { it.copy(carbsSjText = text.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }) }
     fun setCarbsGrams(text: String) = _form.update { it.copy(carbsGramsText = text.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }) }
+    fun applyFamilyNoteCarbs(note: FamilyNote) {
+        _form.update {
+            it.copy(
+                carbsSjText = note.carbsSj?.let { v ->
+                    if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
+                }.orEmpty().ifBlank { it.carbsSjText },
+                carbsGramsText = note.carbsGrams?.let { v ->
+                    if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
+                }.orEmpty().ifBlank { it.carbsGramsText },
+            )
+        }
+    }
     fun setNote(text: String) = _form.update { it.copy(note = text.take(280)) }
     fun setSite(site: String?) = _form.update { it.copy(injectionSite = site) }
     fun useCurrentSite() {
@@ -399,11 +421,18 @@ class DoseFormViewModel(
             syncRepository: SyncRepository,
             nightscout: NightscoutClient,
             preferences: UserPreferences,
+            familyNotesRepository: FamilyNotesRepository,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
                 DoseFormViewModel(
-                    editUuid, doseRepository, catalogRepository, syncRepository, nightscout, preferences,
+                    editUuid,
+                    doseRepository,
+                    catalogRepository,
+                    syncRepository,
+                    nightscout,
+                    preferences,
+                    familyNotesRepository,
                 ) as T
         }
     }
