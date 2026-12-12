@@ -35,11 +35,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -340,8 +347,9 @@ private fun BodySilhouetteMap(
     onSelect: (BodyRegion) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val outline = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
-    val fill = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    val outline = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+    val fill = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val okColor = Color(0xFF2E7D32)
     val waitColor = Color(0xFFEF6C00)
     val activeColor = MaterialTheme.colorScheme.primary
@@ -352,6 +360,9 @@ private fun BodySilhouetteMap(
         SiteKind.INJECTION -> Color(0xFF6A1B9A)
     }
     val regions = remember(side) { BodyRegion.onSide(side) }
+    val textMeasurer = rememberTextMeasurer()
+    val leftLabel = stringResource(R.string.body_side_left)
+    val rightLabel = stringResource(R.string.body_side_right)
 
     Canvas(
         modifier = modifier.pointerInput(side, stats, kind) {
@@ -366,7 +377,7 @@ private fun BodySilhouetteMap(
                 }
                 if (hit != null) {
                     val dx = hypot((hit.mapX * w) - offset.x, (hit.mapY * h) - offset.y)
-                    if (dx < w * 0.12f) onSelect(hit)
+                    if (dx < w * 0.11f) onSelect(hit)
                 }
             }
         },
@@ -374,6 +385,26 @@ private fun BodySilhouetteMap(
         val w = size.width
         val h = size.height
         drawBodySilhouette(side = side, fill = fill, outline = outline, w = w, h = h)
+
+        val sideStyle = TextStyle(
+            color = labelColor,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.5.sp,
+        )
+        val leftLayout = textMeasurer.measure(leftLabel, style = sideStyle)
+        val rightLayout = textMeasurer.measure(rightLabel, style = sideStyle)
+        drawText(
+            textLayoutResult = leftLayout,
+            topLeft = Offset(w * 0.04f, h * 0.48f - leftLayout.size.height / 2f),
+        )
+        drawText(
+            textLayoutResult = rightLayout,
+            topLeft = Offset(
+                w * 0.96f - rightLayout.size.width,
+                h * 0.48f - rightLayout.size.height / 2f,
+            ),
+        )
 
         for (region in regions) {
             val stat = stats.firstOrNull { it.region == region }
@@ -386,13 +417,17 @@ private fun BodySilhouetteMap(
                 stat.reuseOk -> okColor
                 else -> waitColor
             }
-            val radius = if (region == selected || region.id == activeRegionId) 18f else 14f
-            drawCircle(color = color.copy(alpha = 0.85f), radius = radius, center = Offset(cx, cy))
-            drawCircle(color = Color.White.copy(alpha = 0.9f), radius = 4f, center = Offset(cx, cy))
+            val radius = if (region == selected || region.id == activeRegionId) 17f else 13f
+            drawCircle(color = color.copy(alpha = 0.88f), radius = radius, center = Offset(cx, cy))
+            drawCircle(color = Color.White.copy(alpha = 0.92f), radius = 3.5f, center = Offset(cx, cy))
         }
     }
 }
 
+/**
+ * Realistickejšia ľudská silueta (hlava → krk → ramená/deltoid → trup → stehná).
+ * Ľavá strana canvasu = pacientova ľavá (self-injection mapa).
+ */
 private fun DrawScope.drawBodySilhouette(
     side: BodySide,
     fill: Color,
@@ -401,54 +436,92 @@ private fun DrawScope.drawBodySilhouette(
     h: Float,
 ) {
     val path = Path().apply {
-        moveTo(w * 0.50f, h * 0.06f)
-        cubicTo(w * 0.58f, h * 0.06f, w * 0.62f, h * 0.12f, w * 0.62f, h * 0.16f)
-        lineTo(w * 0.72f, h * 0.22f)
-        lineTo(w * 0.88f, h * 0.36f)
-        lineTo(w * 0.80f, h * 0.40f)
-        lineTo(w * 0.68f, h * 0.28f)
-        lineTo(w * 0.66f, h * 0.52f)
-        lineTo(w * 0.70f, h * 0.92f)
-        lineTo(w * 0.58f, h * 0.92f)
-        lineTo(w * 0.54f, h * 0.58f)
-        lineTo(w * 0.46f, h * 0.58f)
-        lineTo(w * 0.42f, h * 0.92f)
-        lineTo(w * 0.30f, h * 0.92f)
-        lineTo(w * 0.34f, h * 0.52f)
-        lineTo(w * 0.32f, h * 0.28f)
-        lineTo(w * 0.20f, h * 0.40f)
-        lineTo(w * 0.12f, h * 0.36f)
-        lineTo(w * 0.28f, h * 0.22f)
-        lineTo(w * 0.38f, h * 0.16f)
-        cubicTo(w * 0.38f, h * 0.12f, w * 0.42f, h * 0.06f, w * 0.50f, h * 0.06f)
+        // Temeno
+        moveTo(w * 0.50f, h * 0.035f)
+        // Pravá strana hlavy
+        cubicTo(w * 0.575f, h * 0.035f, w * 0.605f, h * 0.075f, w * 0.605f, h * 0.115f)
+        cubicTo(w * 0.605f, h * 0.145f, w * 0.575f, h * 0.165f, w * 0.545f, h * 0.172f)
+        // Krk → pravé rameno
+        lineTo(w * 0.535f, h * 0.195f)
+        cubicTo(w * 0.58f, h * 0.198f, w * 0.66f, h * 0.205f, w * 0.72f, h * 0.225f)
+        // Pravá ruka von (deltoid → lakeť → zápästie)
+        cubicTo(w * 0.78f, h * 0.245f, w * 0.84f, h * 0.30f, w * 0.86f, h * 0.36f)
+        cubicTo(w * 0.87f, h * 0.385f, w * 0.855f, h * 0.405f, w * 0.83f, h * 0.41f)
+        // Vnútro pravej ruky späť k podpazušiu
+        cubicTo(w * 0.80f, h * 0.37f, w * 0.76f, h * 0.31f, w * 0.705f, h * 0.275f)
+        lineTo(w * 0.655f, h * 0.255f)
+        // Pravý bok trupu
+        cubicTo(w * 0.65f, h * 0.32f, w * 0.645f, h * 0.40f, w * 0.64f, h * 0.48f)
+        cubicTo(w * 0.635f, h * 0.54f, w * 0.645f, h * 0.575f, w * 0.655f, h * 0.595f)
+        // Pravé stehno
+        cubicTo(w * 0.68f, h * 0.66f, w * 0.695f, h * 0.78f, w * 0.70f, h * 0.90f)
+        cubicTo(w * 0.702f, h * 0.93f, w * 0.685f, h * 0.945f, w * 0.655f, h * 0.945f)
+        cubicTo(w * 0.62f, h * 0.945f, w * 0.60f, h * 0.925f, w * 0.595f, h * 0.88f)
+        // Medzi stehná
+        cubicTo(w * 0.58f, h * 0.72f, w * 0.55f, h * 0.62f, w * 0.50f, h * 0.595f)
+        cubicTo(w * 0.45f, h * 0.62f, w * 0.42f, h * 0.72f, w * 0.405f, h * 0.88f)
+        // Ľavé stehno
+        cubicTo(w * 0.40f, h * 0.925f, w * 0.38f, h * 0.945f, w * 0.345f, h * 0.945f)
+        cubicTo(w * 0.315f, h * 0.945f, w * 0.298f, h * 0.93f, w * 0.30f, h * 0.90f)
+        cubicTo(w * 0.305f, h * 0.78f, w * 0.32f, h * 0.66f, w * 0.345f, h * 0.595f)
+        // Ľavý bok
+        cubicTo(w * 0.355f, h * 0.575f, w * 0.365f, h * 0.54f, w * 0.36f, h * 0.48f)
+        cubicTo(w * 0.355f, h * 0.40f, w * 0.35f, h * 0.32f, w * 0.345f, h * 0.255f)
+        // Ľavá ruka
+        lineTo(w * 0.295f, h * 0.275f)
+        cubicTo(w * 0.24f, h * 0.31f, w * 0.20f, h * 0.37f, w * 0.17f, h * 0.41f)
+        cubicTo(w * 0.145f, h * 0.405f, w * 0.13f, h * 0.385f, w * 0.14f, h * 0.36f)
+        cubicTo(w * 0.16f, h * 0.30f, w * 0.22f, h * 0.245f, w * 0.28f, h * 0.225f)
+        // Ľavé rameno → krk
+        cubicTo(w * 0.34f, h * 0.205f, w * 0.42f, h * 0.198f, w * 0.465f, h * 0.195f)
+        lineTo(w * 0.455f, h * 0.172f)
+        cubicTo(w * 0.425f, h * 0.165f, w * 0.395f, h * 0.145f, w * 0.395f, h * 0.115f)
+        cubicTo(w * 0.395f, h * 0.075f, w * 0.425f, h * 0.035f, w * 0.50f, h * 0.035f)
         close()
     }
     drawPath(path, fill)
-    drawPath(path, outline, style = Stroke(width = 3f))
+    drawPath(
+        path,
+        outline,
+        style = Stroke(width = 2.8f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+    )
 
+    // Jemná stredová čiara / zónové rámčeky
     if (side == BodySide.FRONT) {
         drawRoundRect(
+            color = outline.copy(alpha = 0.22f),
+            topLeft = Offset(w * 0.36f, h * 0.34f),
+            size = Size(w * 0.28f, h * 0.20f),
+            cornerRadius = CornerRadius(14f, 14f),
+            style = Stroke(width = 1.4f),
+        )
+        // Navel hint
+        drawCircle(
             color = outline.copy(alpha = 0.25f),
-            topLeft = Offset(w * 0.32f, h * 0.32f),
-            size = Size(w * 0.36f, h * 0.22f),
-            cornerRadius = CornerRadius(12f, 12f),
-            style = Stroke(width = 1.5f),
+            radius = 2.5f,
+            center = Offset(w * 0.50f, h * 0.46f),
         )
     } else {
-        // Zadný trup + zadok — slabé rámčeky ako AAPS zóny
-        drawRoundRect(
-            color = outline.copy(alpha = 0.25f),
-            topLeft = Offset(w * 0.34f, h * 0.34f),
-            size = Size(w * 0.32f, h * 0.16f),
-            cornerRadius = CornerRadius(12f, 12f),
-            style = Stroke(width = 1.5f),
+        // Chrbtica
+        drawLine(
+            color = outline.copy(alpha = 0.2f),
+            start = Offset(w * 0.50f, h * 0.22f),
+            end = Offset(w * 0.50f, h * 0.52f),
+            strokeWidth = 1.4f,
         )
         drawRoundRect(
-            color = outline.copy(alpha = 0.25f),
-            topLeft = Offset(w * 0.34f, h * 0.48f),
-            size = Size(w * 0.32f, h * 0.14f),
+            color = outline.copy(alpha = 0.22f),
+            topLeft = Offset(w * 0.37f, h * 0.34f),
+            size = Size(w * 0.26f, h * 0.14f),
             cornerRadius = CornerRadius(12f, 12f),
-            style = Stroke(width = 1.5f),
+            style = Stroke(width = 1.4f),
+        )
+        drawRoundRect(
+            color = outline.copy(alpha = 0.22f),
+            topLeft = Offset(w * 0.36f, h * 0.49f),
+            size = Size(w * 0.28f, h * 0.12f),
+            cornerRadius = CornerRadius(14f, 14f),
+            style = Stroke(width = 1.4f),
         )
     }
 }

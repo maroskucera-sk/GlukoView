@@ -60,25 +60,26 @@ enum class BodyRegion(
     val mapX: Float,
     val mapY: Float,
 ) {
-    // —— Pred ——
-    ABDOMEN_LU("abdomen_lu", "Brucho ľavé horné", BodyZone.ABDOMEN, BodySide.FRONT, 0.38f, 0.38f),
-    ABDOMEN_RU("abdomen_ru", "Brucho pravé horné", BodyZone.ABDOMEN, BodySide.FRONT, 0.62f, 0.38f),
-    ABDOMEN_LL("abdomen_ll", "Brucho ľavé dolné", BodyZone.ABDOMEN, BodySide.FRONT, 0.38f, 0.48f),
-    ABDOMEN_RL("abdomen_rl", "Brucho pravé dolné", BodyZone.ABDOMEN, BodySide.FRONT, 0.62f, 0.48f),
-    ARM_FRONT_L("arm_l", "Rameno predné ľavé", BodyZone.ARM, BodySide.FRONT, 0.18f, 0.32f),
-    ARM_FRONT_R("arm_r", "Rameno predné pravé", BodyZone.ARM, BodySide.FRONT, 0.82f, 0.32f),
-    THIGH_FRONT_L("thigh_l", "Stehno predné ľavé", BodyZone.THIGH, BodySide.FRONT, 0.40f, 0.72f),
-    THIGH_FRONT_R("thigh_r", "Stehno predné pravé", BodyZone.THIGH, BodySide.FRONT, 0.60f, 0.72f),
+    // —— Pred —— (ľavá strana diagramu = pacientova ľavá)
+    ABDOMEN_LU("abdomen_lu", "Brucho ľavé horné", BodyZone.ABDOMEN, BodySide.FRONT, 0.42f, 0.40f),
+    ABDOMEN_RU("abdomen_ru", "Brucho pravé horné", BodyZone.ABDOMEN, BodySide.FRONT, 0.58f, 0.40f),
+    ABDOMEN_LL("abdomen_ll", "Brucho ľavé dolné", BodyZone.ABDOMEN, BodySide.FRONT, 0.42f, 0.50f),
+    ABDOMEN_RL("abdomen_rl", "Brucho pravé dolné", BodyZone.ABDOMEN, BodySide.FRONT, 0.58f, 0.50f),
+    // Deltoid / horná časť ramena (nie predlaktie)
+    ARM_FRONT_L("arm_l", "Rameno predné ľavé", BodyZone.ARM, BodySide.FRONT, 0.24f, 0.24f),
+    ARM_FRONT_R("arm_r", "Rameno predné pravé", BodyZone.ARM, BodySide.FRONT, 0.76f, 0.24f),
+    THIGH_FRONT_L("thigh_l", "Stehno predné ľavé", BodyZone.THIGH, BodySide.FRONT, 0.40f, 0.70f),
+    THIGH_FRONT_R("thigh_r", "Stehno predné pravé", BodyZone.THIGH, BodySide.FRONT, 0.60f, 0.70f),
 
     // —— Zad ——
-    LOWER_BACK_L("lower_back_l", "Driek ľavý", BodyZone.LOWER_BACK, BodySide.BACK, 0.40f, 0.42f),
-    LOWER_BACK_R("lower_back_r", "Driek pravý", BodyZone.LOWER_BACK, BodySide.BACK, 0.60f, 0.42f),
-    BUTTOCK_L("buttock_l", "Zadok ľavý", BodyZone.BUTTOCK, BodySide.BACK, 0.40f, 0.54f),
-    BUTTOCK_R("buttock_r", "Zadok pravý", BodyZone.BUTTOCK, BodySide.BACK, 0.60f, 0.54f),
-    ARM_BACK_L("arm_back_l", "Rameno zadné ľavé", BodyZone.ARM, BodySide.BACK, 0.18f, 0.32f),
-    ARM_BACK_R("arm_back_r", "Rameno zadné pravé", BodyZone.ARM, BodySide.BACK, 0.82f, 0.32f),
-    THIGH_BACK_L("thigh_back_l", "Stehno zadné ľavé", BodyZone.THIGH, BodySide.BACK, 0.40f, 0.72f),
-    THIGH_BACK_R("thigh_back_r", "Stehno zadné pravé", BodyZone.THIGH, BodySide.BACK, 0.60f, 0.72f);
+    LOWER_BACK_L("lower_back_l", "Driek ľavý", BodyZone.LOWER_BACK, BodySide.BACK, 0.42f, 0.42f),
+    LOWER_BACK_R("lower_back_r", "Driek pravý", BodyZone.LOWER_BACK, BodySide.BACK, 0.58f, 0.42f),
+    BUTTOCK_L("buttock_l", "Zadok ľavý", BodyZone.BUTTOCK, BodySide.BACK, 0.41f, 0.55f),
+    BUTTOCK_R("buttock_r", "Zadok pravý", BodyZone.BUTTOCK, BodySide.BACK, 0.59f, 0.55f),
+    ARM_BACK_L("arm_back_l", "Rameno zadné ľavé", BodyZone.ARM, BodySide.BACK, 0.24f, 0.24f),
+    ARM_BACK_R("arm_back_r", "Rameno zadné pravé", BodyZone.ARM, BodySide.BACK, 0.76f, 0.24f),
+    THIGH_BACK_L("thigh_back_l", "Stehno zadné ľavé", BodyZone.THIGH, BodySide.BACK, 0.40f, 0.70f),
+    THIGH_BACK_R("thigh_back_r", "Stehno zadné pravé", BodyZone.THIGH, BodySide.BACK, 0.60f, 0.70f);
 
     companion object {
         fun fromId(id: String?): BodyRegion? =
