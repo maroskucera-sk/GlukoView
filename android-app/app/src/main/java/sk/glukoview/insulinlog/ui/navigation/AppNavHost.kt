@@ -5,10 +5,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -66,11 +67,14 @@ fun AppNavHost(container: AppContainer) {
 
     val backStack by navController.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
+    // Poznámky + Mapa sú primárne karty (bottom bar), nie len Settings.
     val showChrome = current in setOf(
         Routes.DASHBOARD,
         Routes.CHART,
         Routes.HISTORY,
         Routes.SETTINGS,
+        Routes.FAMILY_NOTES,
+        Routes.BODY_MAP,
     )
 
     Scaffold(
@@ -84,10 +88,16 @@ fun AppNavHost(container: AppContainer) {
                         label = { Text(stringResource(R.string.nav_dashboard)) },
                     )
                     NavigationBarItem(
-                        selected = current == Routes.CHART,
-                        onClick = { navController.navigateTop(Routes.CHART) },
-                        icon = { Icon(Icons.Filled.ShowChart, contentDescription = null) },
-                        label = { Text(stringResource(R.string.nav_chart)) },
+                        selected = current == Routes.FAMILY_NOTES,
+                        onClick = { navController.navigateTop(Routes.FAMILY_NOTES) },
+                        icon = { Icon(Icons.Default.EditNote, contentDescription = null) },
+                        label = { Text(stringResource(R.string.nav_notes)) },
+                    )
+                    NavigationBarItem(
+                        selected = current == Routes.BODY_MAP,
+                        onClick = { navController.navigateTop(Routes.BODY_MAP) },
+                        icon = { Icon(Icons.Default.Map, contentDescription = null) },
+                        label = { Text(stringResource(R.string.nav_map)) },
                     )
                     NavigationBarItem(
                         selected = current == Routes.HISTORY,
@@ -135,7 +145,9 @@ fun AppNavHost(container: AppContainer) {
                     container = container,
                     onOpenDose = { uuid -> navController.navigate(Routes.editDose(uuid)) },
                     onAddDose = { navController.navigate(Routes.ADD_DOSE) },
-                    onOpenChart = { navController.navigateTop(Routes.CHART) },
+                    onOpenChart = { navController.navigate(Routes.CHART) },
+                    onOpenFamilyNotes = { navController.navigateTop(Routes.FAMILY_NOTES) },
+                    onOpenBodyMap = { navController.navigateTop(Routes.BODY_MAP) },
                 )
             }
             composable(Routes.CHART) {
@@ -159,20 +171,20 @@ fun AppNavHost(container: AppContainer) {
                             popUpTo(0) { inclusive = true }
                         }
                     },
-                    onOpenFamilyNotes = { navController.navigate(Routes.FAMILY_NOTES) },
-                    onOpenBodyMap = { navController.navigate(Routes.BODY_MAP) },
+                    onOpenFamilyNotes = { navController.navigateTop(Routes.FAMILY_NOTES) },
+                    onOpenBodyMap = { navController.navigateTop(Routes.BODY_MAP) },
                 )
             }
             composable(Routes.FAMILY_NOTES) {
                 FamilyNotesScreen(
                     container = container,
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.navigateTop(Routes.DASHBOARD) },
                 )
             }
             composable(Routes.BODY_MAP) {
                 BodyMapScreen(
                     container = container,
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.navigateTop(Routes.DASHBOARD) },
                 )
             }
             composable(Routes.ADD_DOSE) {

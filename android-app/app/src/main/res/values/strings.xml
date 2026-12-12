@@ -7,7 +7,11 @@
     <string name="nav_chart">Graf</string>
     <string name="nav_history">História</string>
     <string name="nav_settings">Nastavenia</string>
+    <string name="nav_notes">Poznámky</string>
+    <string name="nav_map">Mapa</string>
     <string name="nav_add_dose">Pridať záznam</string>
+    <string name="home_shortcuts">Rýchly prístup</string>
+    <string name="home_shortcuts_hint">SJ podľa jedla · rotácia iPort / CGM</string>
     <string name="today_summary">Dnes</string>
     <string name="open_chart">Otvoriť graf</string>
 

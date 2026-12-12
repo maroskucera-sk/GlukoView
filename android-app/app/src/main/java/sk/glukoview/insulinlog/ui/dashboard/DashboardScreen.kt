@@ -15,8 +15,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -63,6 +66,8 @@ fun DashboardScreen(
     onOpenDose: (String) -> Unit,
     onAddDose: () -> Unit = {},
     onOpenChart: () -> Unit = {},
+    onOpenFamilyNotes: () -> Unit = {},
+    onOpenBodyMap: () -> Unit = {},
 ) {
     val vm: DashboardViewModel = viewModel(
         factory = DashboardViewModel.factory(
@@ -107,6 +112,18 @@ fun DashboardScreen(
                 }
             },
             actions = {
+                IconButton(onClick = onOpenFamilyNotes) {
+                    Icon(
+                        Icons.Default.EditNote,
+                        contentDescription = stringResource(R.string.family_notes),
+                    )
+                }
+                IconButton(onClick = onOpenBodyMap) {
+                    Icon(
+                        Icons.Default.Map,
+                        contentDescription = stringResource(R.string.body_map),
+                    )
+                }
                 IconButton(onClick = { showShare = true }) {
                     Icon(Icons.Default.Share, contentDescription = stringResource(R.string.share_with_doctor))
                 }
@@ -130,6 +147,12 @@ fun DashboardScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    item {
+                        HomeShortcutsRow(
+                            onOpenFamilyNotes = onOpenFamilyNotes,
+                            onOpenBodyMap = onOpenBodyMap,
+                        )
+                    }
                     item {
                         GlucoseIobCard(state)
                     }
@@ -286,6 +309,51 @@ private fun GlucoseIobCard(state: DashboardUiState) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun HomeShortcutsRow(
+    onOpenFamilyNotes: () -> Unit,
+    onOpenBodyMap: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.home_shortcuts),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = onOpenFamilyNotes,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Icon(Icons.Default.EditNote, contentDescription = null)
+                Text(
+                    text = "  ${stringResource(R.string.family_notes)}",
+                    maxLines = 1,
+                )
+            }
+            Button(
+                onClick = onOpenBodyMap,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Icon(Icons.Default.Map, contentDescription = null)
+                Text(
+                    text = "  ${stringResource(R.string.body_map)}",
+                    maxLines = 1,
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.home_shortcuts_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
