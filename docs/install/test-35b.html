@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GlukoView – test displeja 3.5B</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; font: 16px/1.45 "Segoe UI", sans-serif; background: #0e141b; color: #e8eef4; }
+    main { max-width: 40rem; margin: 0 auto; padding: 1.5rem 1.1rem 3rem; }
+    h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+    p, li { margin: .35rem 0; }
+    .en { color: #9aabba; }
+    a { color: #8fd0ff; }
+    .card { background: #17202a; border: 1px solid #2a3a4a; border-radius: 12px; padding: .9rem 1rem; margin: .8rem 0; }
+    button { width: 100%; margin-top: .7rem; border: 0; border-radius: 10px; padding: .75rem .8rem; font: 600 16px/1.2 "Segoe UI", sans-serif; background: #1f8fdb; color: #fff; cursor: pointer; }
+    button.restore { background: #2f6f45; }
+    button:disabled { opacity: .45; cursor: default; }
+    #status { min-height: 1.4em; font-weight: 650; }
+    progress { width: 100%; height: .7rem; }
+    pre { white-space: pre-wrap; word-break: break-word; max-height: 9rem; overflow: auto; background: #0b1016; color: #b7c4d0; border-radius: 8px; padding: .6rem .7rem; font-size: 12px; }
+    .legal { color: #8b98a5; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Test displeja 3.5B</h1>
+    <p>Táto stránka je len pre dosku, ktorá sa pri kontrole spoznala ako 3.5B a displej stále ukazuje farebné štvorčeky. Bežný inštalátor sa nemení.</p>
+    <p class="en">This page is only for a board that the check recognized as 3.5B and whose screen still shows colored squares. The normal installer stays unchanged.</p>
+
+    <div class="card">
+      <ol>
+        <li>Otvor stránku v Chrome alebo Edge na počítači.</li>
+        <li>Pripoj širokú dosku káblom.</li>
+        <li>Stlač Nahrať test a v zozname vyber port.</li>
+        <li>Počkaj na Hotovo. Kábel neodpájaj, kým nahrávanie beží.</li>
+        <li>Pozri sa na displej. Odfoť ho a pošli fotku.</li>
+        <li>Keď sú štvorčeky stále tam, stlač Vrátiť pôvodný firmvér.</li>
+      </ol>
+      <p class="en">Use Chrome or Edge on a computer. Plug in the wide board, press Flash test, choose the port, and wait for Done. Photograph the screen. If the squares remain, press Restore the original firmware.</p>
+      <p>Keď sa nahrávanie nechytí, podrž BOOT, stlač RESET, pusti BOOT a skús znova.</p>
+      <p class="en">If flashing does not start, hold BOOT, press RESET, release BOOT and try again.</p>
+      <button id="btn-test" type="button">Nahrať test</button>
+      <button id="btn-restore" class="restore" type="button">Vrátiť pôvodný firmvér</button>
+    </div>
+
+    <p id="status" role="status"></p>
+    <progress id="bar" max="100" value="0" hidden></progress>
+    <pre id="log" hidden></pre>
+
+    <p class="legal">Test mení len spôsob, akým sa zapína tento displej. WiFi a účet ostanú, ak už boli uložené. <a href="index.html">Späť na bežné nahrávanie.</a></p>
+    <p class="legal en">The test only changes how this display is started. Wi-Fi and the account stay if they were already saved. <a href="index.html">Back to the normal installer.</a></p>
+  </main>
+  <script src="vendor/spark-md5.min.js"></script>
+  <script type="module" src="test-35b.js?v=1"></script>
+</body>
+</html>
