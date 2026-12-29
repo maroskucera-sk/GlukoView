@@ -417,7 +417,7 @@ void diaConfigLoad() {
     single_slot = preferences.getUChar("face_slot", 0) == 1 ? 1 : 0;
     show_pump = preferences.isKey("show_pump") ? preferences.getBool("show_pump", true) : true;
     watchface_style = preferences.getInt("wf_style", 0);
-    if (watchface_style < 0 || watchface_style > 3) watchface_style = 0;
+    if (watchface_style < 0 || watchface_style > 4) watchface_style = 0;
     if (watchface_style == 3 && (!show_pump || !diaAnyNightscoutPump())) watchface_style = 0;
     day_brightness = preferences.getInt("day_br", 255);
     night_brightness = preferences.getInt("night_br", 25);

@@ -21,7 +21,7 @@
 #include <esp_rom_sys.h>
 #define XPOWERS_CHIP_AXP2101
 #include <XPowersLib.h>
-#include "axs15231b_type2_init.h"
+#include "axs15231b_type1_init.h"
 
 #define TFT_BL_PIN 6
 #define I2C_SDA 8
@@ -349,8 +349,9 @@ void diaBoardInit() {
         if (panel_st7796) {
             applySt7796Rotation();
         } else {
-            bus->batchOperation(axs15231b_320480_type2_init_operations,
-                                sizeof(axs15231b_320480_type2_init_operations));
+            bus->batchOperation(axs15231b_320480_type1_init_operations,
+                                sizeof(axs15231b_320480_type1_init_operations));
+            logFlush("[board] axs init type1");
             bus->sendCommand(0x13);
             delay(10);
             bus->sendCommand(0x29);

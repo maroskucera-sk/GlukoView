@@ -9,7 +9,7 @@ const statusEl = document.getElementById("status");
 const barEl = document.getElementById("bar");
 const logEl = document.getElementById("log");
 const eraseEl = document.getElementById("erase");
-const CACHE = "15";
+const CACHE = "16";
 let busy = false;
 
 function flashButtons() {

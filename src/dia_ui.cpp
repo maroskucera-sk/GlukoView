@@ -29,6 +29,9 @@ LV_FONT_DECLARE(font_sk_32);
 LV_FONT_DECLARE(font_sk_48);
 LV_FONT_DECLARE(font_sk_72);
 LV_FONT_DECLARE(font_sk_88);
+LV_FONT_DECLARE(font_face_112);
+LV_FONT_DECLARE(font_face_156);
+LV_FONT_DECLARE(font_face_arrow);
 LV_FONT_DECLARE(font_pump_56);
 LV_IMG_DECLARE(logo_boot);
 
@@ -638,7 +641,8 @@ static int diaUiSplitPage() {
 
 static void updateSourceLabel() {
     if (!label_source) return;
-    if (!show_source) {
+    // Veľký ciferník zdroj neukazuje. Inak by ho refresh znova odkryl na starej pozícii.
+    if (!show_source || (watchface_style == 4 && !diaUiIsSplitMode())) {
         lv_label_set_text(label_source, "");
         lv_obj_add_flag(label_source, LV_OBJ_FLAG_HIDDEN);
         return;
@@ -653,9 +657,32 @@ static void place_top(lv_obj_t *obj, int x, int y) {
     lv_obj_align(obj, LV_ALIGN_TOP_MID, x, y + DIA_FACE_OFFSET_Y);
 }
 
-/** Single ciferník: stránky 0..2 (+ 3 = pumpa len pri NS a show_pump). */
-static int diaUiFacePageCount() {
-    return (show_pump && diaAnyNightscoutPump()) ? 4 : 3;
+/** Single: 0 číslo, 4 veľké číslo, 1 čas, 2 graf, 3 pumpa len pri NS a show_pump. */
+static int diaUiFillFacePages(int *pages, int cap) {
+    int n = 0;
+    if (cap < 5) return 0;
+    pages[n++] = 0;
+    pages[n++] = 4;
+    pages[n++] = 1;
+    pages[n++] = 2;
+    if (show_pump && diaAnyNightscoutPump()) pages[n++] = 3;
+    return n;
+}
+
+static int diaUiStepFace(int cur, int dir) {
+    int pages[5];
+    const int n = diaUiFillFacePages(pages, 5);
+    int idx = 0;
+    for (int i = 0; i < n; i++) {
+        if (pages[i] == cur) idx = i;
+    }
+    if (dir > 0) idx = (idx + 1) % n;
+    else idx = (idx + n - 1) % n;
+    return pages[idx];
+}
+
+static bool diaUiBigFace() {
+    return watchface_style == 4;
 }
 
 static bool diaUiProfileIsNs(int slot) {
@@ -1017,7 +1044,7 @@ static void diaUiRefreshPumpLabel() {
 
 void apply_watchface() {
     if (s_bootUiLock) return;
-    if (watchface_style < 0 || watchface_style > 3) watchface_style = 0;
+    if (watchface_style < 0 || watchface_style > 4) watchface_style = 0;
     if (watchface_style == 3 && (!show_pump || !diaAnyNightscoutPump())) watchface_style = 0;
 
 #if defined(DIA_BOARD_WS_3_5)
@@ -1030,6 +1057,7 @@ void apply_watchface() {
 
     if (watchface_style != 3) diaUiHidePumpExtras();
     if (watchface_style != 3) diaUiRestoreMainArcStyle();
+    if (diaUiBigFace() && arc_bg) lv_obj_add_flag(arc_bg, LV_OBJ_FLAG_HIDDEN);
 
     if (chart_spark) lv_obj_add_flag(chart_spark, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_style_text_font(label_age, &font_sk_20, LV_PART_MAIN);
@@ -1118,6 +1146,54 @@ void apply_watchface() {
             lv_obj_clear_flag(chart_spark, LV_OBJ_FLAG_HIDDEN);
             place_top(chart_spark, 0, faceY(176));
             refresh_sparkline();
+        }
+    } else if (watchface_style == 4) {
+        // Veľké číslo: bez farebného lemu, farba je v glykémii.
+        lv_obj_add_flag(label_time, LV_OBJ_FLAG_HIDDEN);
+        const bool round = diaBoardIsRound();
+        lv_obj_set_style_text_font(label_glycemia, round ? &font_face_112 : &font_face_156, LV_PART_MAIN);
+        lv_obj_set_style_text_font(label_trend, &font_face_arrow, LV_PART_MAIN);
+        lv_obj_set_style_text_font(label_delta, round ? &font_sk_20 : &font_sk_32, LV_PART_MAIN);
+        lv_obj_set_style_text_font(label_age, &font_sk_16, LV_PART_MAIN);
+        lv_obj_set_width(label_status, round ? 200 : 320);
+
+        if (round) {
+            // Šípka hore, číslo v najširšom strede kruhu, delta a vek pod ním.
+            // Graf je rovnaký sparkline ako na grafovom ciferníku: bez mriežky, s výplňou pod čiarou.
+            place_top(label_trend, 0, 22);
+            place_top(label_status, 0, 62);
+            place_top(label_glycemia, 0, 80);
+            if (show_delta) {
+                place_top(label_delta, 0, 170);
+                lv_obj_clear_flag(label_delta, LV_OBJ_FLAG_HIDDEN);
+            }
+            if (chart_spark) {
+                diaUiStyleSpark(chart_spark, false);
+                lv_obj_set_size(chart_spark, 124, 22);
+                lv_obj_clear_flag(chart_spark, LV_OBJ_FLAG_HIDDEN);
+                place_top(chart_spark, 0, 196);
+                refresh_sparkline();
+            }
+            place_top(label_age, 0, 218);
+            if (label_source) lv_obj_add_flag(label_source, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            // Rovnaké poradie ako na Solo: šípka hore, veľké číslo, delta, graf, vek.
+            place_top(label_trend, 0, 8);
+            place_top(label_status, 0, 52);
+            place_top(label_glycemia, 0, 70);
+            if (show_delta) {
+                place_top(label_delta, 0, 198);
+                lv_obj_clear_flag(label_delta, LV_OBJ_FLAG_HIDDEN);
+            }
+            if (chart_spark) {
+                diaUiStyleSpark(chart_spark, false);
+                lv_obj_set_size(chart_spark, 380, 34);
+                lv_obj_clear_flag(chart_spark, LV_OBJ_FLAG_HIDDEN);
+                place_top(chart_spark, 0, 240);
+                refresh_sparkline();
+            }
+            place_top(label_age, 0, 278);
+            if (label_source) lv_obj_add_flag(label_source, LV_OBJ_FLAG_HIDDEN);
         }
     } else if (watchface_style == 3) {
         // Pump: kruh = Sach/gly/IOB vľavo + čas/graf/vek vpravo; široký = stredný stĺpec + satelity
@@ -1263,6 +1339,9 @@ void diaUiUpdateBattery() {
     } else if (watchface_style == 3) {
         battX = 118;
         battY = 48;
+    } else if (watchface_style == 4) {
+        battX = 34;
+        battY = 40;
     }
     lv_obj_align(batt_root, battAlign, battX, battY);
     const bool warnOnly = !show_batt;
@@ -1549,24 +1628,21 @@ static void main_screen_event_cb(lv_event_t *e) {
             if (diaUiIsSplitMode()) {
                 // Dual: čísla (0) ↔ grafy (2) ↔ pumpa (3) ak NS+pump
                 const bool pumpOk = show_pump && diaAnyNightscoutPump();
-                if (pumpOk) {
-                    if (dir == LV_DIR_LEFT) {
-                        if (watchface_style == 0) watchface_style = 2;
-                        else if (watchface_style == 2) watchface_style = 3;
-                        else watchface_style = 0;
-                    } else {
-                        if (watchface_style == 0) watchface_style = 3;
-                        else if (watchface_style == 3) watchface_style = 2;
-                        else watchface_style = 0;
-                    }
+                if (dir == LV_DIR_LEFT) {
+                    if (watchface_style == 0) watchface_style = 4;
+                    else if (watchface_style == 4) watchface_style = 2;
+                    else if (watchface_style == 2 && pumpOk) watchface_style = 3;
+                    else watchface_style = 0;
                 } else {
-                    watchface_style = (watchface_style == 2) ? 0 : 2;
+                    if (watchface_style == 0 && pumpOk) watchface_style = 3;
+                    else if (watchface_style == 0) watchface_style = 2;
+                    else if (watchface_style == 3) watchface_style = 2;
+                    else if (watchface_style == 2) watchface_style = 4;
+                    else watchface_style = 0;
                 }
             } else {
-                // Single: 0 číslo, 1 čas, 2 graf, (+3 pumpa len pri NS + show_pump)
-                const int n = diaUiFacePageCount();
-                if (dir == LV_DIR_LEFT) watchface_style = (watchface_style + 1) % n;
-                else watchface_style = (watchface_style + n - 1) % n;
+                // Single: 0 číslo, 4 veľké číslo, 1 čas, 2 graf, (+3 pumpa)
+                watchface_style = diaUiStepFace(watchface_style, dir == LV_DIR_LEFT ? 1 : -1);
             }
             preferences.putInt("wf_style", watchface_style);
             apply_watchface();
@@ -2453,6 +2529,9 @@ void updateStaleAndErrorVisuals() {
             (diaUiHardVisualErr(last_fetch_error, has_valid_reading) &&
              (last_fetch_error != FetchError::Auth || hardAuth))) {
             lv_obj_set_style_text_color(label_glycemia, lv_color_hex(0x888888), LV_PART_MAIN);
+        } else if (watchface_style == 4) {
+            lv_obj_set_style_text_color(label_glycemia, lv_color_hex(current_arc_color ? current_arc_color : 0xFFFFFF),
+                                        LV_PART_MAIN);
         } else if (!(watchface_style == 3 && show_pump)) {
             lv_obj_set_style_text_color(label_glycemia, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
         }
@@ -2901,7 +2980,8 @@ void diaUiApplyDisplayMode() {
         // Dual: 0 = čísla, 2 = grafy, 3 = pumpa (ak NS+show_pump)
         if (watchface_style == 1) watchface_style = 0;
         if (watchface_style == 3 && !(show_pump && diaAnyNightscoutPump())) watchface_style = 0;
-        if (watchface_style != 0 && watchface_style != 2 && watchface_style != 3) watchface_style = 0;
+        if (watchface_style != 0 && watchface_style != 2 && watchface_style != 3 && watchface_style != 4)
+            watchface_style = 0;
         diaUiHidePumpExtras(); // kruhové Sach/IOB len v single
         const int page = diaUiSplitPage(); // 0 čísla, 1 grafy, 2 pumpa
 
@@ -2925,13 +3005,15 @@ void diaUiApplyDisplayMode() {
         if (panel_frame0) {
             lv_obj_set_size(panel_frame0, fw, fh);
             lv_obj_align(panel_frame0, LV_ALIGN_LEFT_MID, kSplitFrameGap, 0);
-            lv_obj_clear_flag(panel_frame0, LV_OBJ_FLAG_HIDDEN);
+            if (watchface_style == 4) lv_obj_add_flag(panel_frame0, LV_OBJ_FLAG_HIDDEN);
+            else lv_obj_clear_flag(panel_frame0, LV_OBJ_FLAG_HIDDEN);
             lv_obj_move_background(panel_frame0);
         }
         if (panel_frame1) {
             lv_obj_set_size(panel_frame1, fw, fh);
             lv_obj_align(panel_frame1, LV_ALIGN_RIGHT_MID, -kSplitFrameGap, 0);
-            lv_obj_clear_flag(panel_frame1, LV_OBJ_FLAG_HIDDEN);
+            if (watchface_style == 4) lv_obj_add_flag(panel_frame1, LV_OBJ_FLAG_HIDDEN);
+            else lv_obj_clear_flag(panel_frame1, LV_OBJ_FLAG_HIDDEN);
             lv_obj_move_background(panel_frame1);
         }
 
@@ -3275,6 +3357,25 @@ void diaUiUpdateArcColors(uint32_t currentMillis) {
         if (pumpFace && label_glycemia && has_valid_reading)
             lv_obj_set_style_text_color(label_glycemia, lv_color_hex(current_arc_color),
                                         LV_PART_MAIN);
+    }
+
+    if (watchface_style == 4 && label_glycemia && has_valid_reading) {
+        if (data_is_stale || diaUiHardVisualErr(last_fetch_error, has_valid_reading)) {
+            lv_obj_set_style_text_color(label_glycemia, lv_color_hex(0x888888), LV_PART_MAIN);
+        } else if (is_critical) {
+            uint8_t r = (current_arc_color >> 16) & 0xFF;
+            uint8_t g = (current_arc_color >> 8) & 0xFF;
+            uint8_t b = current_arc_color & 0xFF;
+            uint8_t dark_r = r / 4, dark_g = g / 4, dark_b = b / 4;
+            lv_obj_set_style_text_color(
+                label_glycemia,
+                lv_color_make((uint8_t)(dark_r + pulse * (r - dark_r)),
+                              (uint8_t)(dark_g + pulse * (g - dark_g)),
+                              (uint8_t)(dark_b + pulse * (b - dark_b))),
+                LV_PART_MAIN);
+        } else {
+            lv_obj_set_style_text_color(label_glycemia, lv_color_hex(current_arc_color), LV_PART_MAIN);
+        }
     }
 }
 
