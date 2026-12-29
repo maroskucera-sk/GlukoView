@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GlukoView – kontrola dosky</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; font: 16px/1.45 "Segoe UI", sans-serif; background: #0e141b; color: #e8eef4; }
+    main { max-width: 40rem; margin: 0 auto; padding: 1.5rem 1.1rem 3rem; }
+    h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+    p, li { margin: .35rem 0; }
+    .en { color: #9aabba; }
+    a { color: #8fd0ff; }
+    .card { background: #17202a; border: 1px solid #2a3a4a; border-radius: 12px; padding: .9rem 1rem; margin: .8rem 0; }
+    button { width: 100%; margin-top: .7rem; border: 0; border-radius: 10px; padding: .75rem .8rem; font: 600 16px/1.2 "Segoe UI", sans-serif; background: #1f8fdb; color: #fff; cursor: pointer; }
+    button:disabled { opacity: .45; cursor: default; }
+    #status { min-height: 1.4em; font-weight: 650; }
+    #result { display: none; }
+    #result.show { display: block; }
+    #verdict { font-size: 1.15rem; font-weight: 700; margin: 0 0 .4rem; }
+    pre { white-space: pre-wrap; word-break: break-word; max-height: 16rem; overflow: auto; background: #0b1016; color: #b7c4d0; border-radius: 8px; padding: .6rem .7rem; font-size: 13px; }
+    .legal { color: #8b98a5; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Kontrola dosky</h1>
+    <p>Táto stránka dosku len prečíta. Nič do nej nezapisuje a nastavenia nemení.</p>
+    <p class="en">This page only reads the board. It does not write firmware and does not change settings.</p>
+
+    <div class="card">
+      <ol>
+        <li>Otvor stránku v Chrome alebo Edge na počítači.</li>
+        <li>Pripoj dosku káblom.</li>
+        <li>Stlač Prečítať dosku a v zozname vyber port.</li>
+        <li>Keď stránka požiada, stlač na doske RESET. Ak tlačidlo nenájdeš, odpoj kábel na 3 sekundy a znova ho pripoj.</li>
+        <li>Odfoť výsledok a pošli ho.</li>
+      </ol>
+      <p class="en">Use Chrome or Edge on a computer. Plug in the board, press Read board, choose the port, then press RESET. Send a photo of the result.</p>
+      <button id="btn" type="button">Prečítať dosku</button>
+    </div>
+
+    <p id="status" role="status"></p>
+
+    <div class="card" id="result">
+      <p id="verdict"></p>
+      <p id="detail"></p>
+      <p class="en" id="detail-en"></p>
+      <pre id="log"></pre>
+    </div>
+
+    <p class="legal"><a href="index.html">Späť na nahrávanie firmvéru.</a> <span class="en">Back to firmware install.</span></p>
+  </main>
+  <script type="module" src="check.js?v=1"></script>
+</body>
+</html>
